@@ -5,17 +5,17 @@ export const AI_TIERS = {
   easy: {
     key: 'easy', label: 'Easy', thinkMin: 2.6, thinkMax: 4.6, plan: 0.35, mistakes: 0.42, trapSense: 0.12, save: 0.2,
     craftSkill: 0.35, expansion: 0.12, barricade: 0.12, reaction: 1.3, raid: 0.72, damage: 0.82, craftYield: 1,
-    startTier: 'starter', startResources: { gash: 55, gold: 18, electric: 6, money: 70 }, startAmmoPacks: 1,
+    startTier: 'starter', startResources: { gash: 55, gold: 18, electric: 6, cash: 70 }, startAmmoPacks: 1,
   },
   normal: {
     key: 'normal', label: 'Normal', thinkMin: 1.4, thinkMax: 2.4, plan: 0.72, mistakes: 0.13, trapSense: 0.58, save: 0.6,
     craftSkill: 0.72, expansion: 0.45, barricade: 0.5, reaction: 1.0, raid: 1.0, damage: 1.0, craftYield: 1,
-    startTier: 'starter', startResources: { gash: 85, gold: 30, electric: 11, money: 140 }, startAmmoPacks: 2,
+    startTier: 'starter', startResources: { gash: 85, gold: 30, electric: 11, cash: 140 }, startAmmoPacks: 2,
   },
   veteran: {
     key: 'veteran', label: 'Veteran', thinkMin: 0.7, thinkMax: 1.3, plan: 1.0, mistakes: 0.02, trapSense: 0.96, save: 0.92,
     craftSkill: 1.0, expansion: 0.85, barricade: 0.88, reaction: 0.85, raid: 1.25, damage: 1.06, craftYield: 1,
-    startTier: 'starter', startResources: { gash: 110, gold: 42, electric: 16, money: 220 }, startAmmoPacks: 3,
+    startTier: 'starter', startResources: { gash: 110, gold: 42, electric: 16, cash: 220 }, startAmmoPacks: 3,
   },
 };
 

@@ -1,11 +1,11 @@
 // TapNet idle terminal data: permanent upgrades and payout math for the Ops Computer.
-// Currencies paid by the terminal: GASH, GOLD, ELECTRIC and MONEY.
+// Currencies paid by the terminal: GASH, GOLD, ELECTRIC and CASH.
 import { scaleCost } from './fortification.js';
 
 export const IDLE_UPGRADES = {
-  cpu: { name: 'Overclock CPU', icon: '🧠', desc: 'Each level raises every tap payout.', baseCost: { gash: 30, gold: 14, money: 35 } },
-  auto: { name: 'Auto Script', icon: '🤖', desc: 'Each level adds idle income every second.', baseCost: { gash: 40, gold: 20, money: 50, electric: 4 } },
-  gpu: { name: 'GPU Rig', icon: '🎛', desc: 'Each level multiplies all tap and idle income by +50%.', baseCost: { electric: 8, gold: 26, money: 65, gash: 50 } },
+  cpu: { name: 'Overclock CPU', icon: '🧠', desc: 'Each level raises every tap payout. No level cap.', baseCost: { gash: 30, gold: 14, cash: 35 } },
+  auto: { name: 'Auto Script', icon: '🤖', desc: 'Each level adds idle income every second. Runs on its own while the computer has power.', baseCost: { gash: 40, gold: 20, cash: 50, electric: 4 } },
+  gpu: { name: 'GPU Rig', icon: '🎛', desc: 'Each level raises all tap and idle income by +50%. No level cap.', baseCost: { electric: 8, gold: 26, cash: 65, gash: 50 } },
 };
 export const IDLE_KEYS = Object.keys(IDLE_UPGRADES);
 
@@ -25,16 +25,16 @@ export function idleRates(levels = {}, computerLevel = 1, boost = 0) {
     gash: Math.max(1, Math.round((2 + cpu * 2) * mult)),
     gold: Math.max(1, Math.round((1 + cpu) * mult)),
     electric: Math.max(1, Math.round((1 + cpu) * mult)),
-    money: Math.max(1, Math.round((3 + cpu * 3) * mult)),
+    cash: Math.max(1, Math.round((3 + cpu * 3) * mult)),
   };
   const idle = {
     gash: (0.5 + auto * 0.8) * mult,
     gold: (0.25 + auto * 0.4) * mult,
     electric: (0.25 + auto * 0.4) * mult,
-    money: (0.6 + auto * 0.9) * mult,
+    cash: (0.6 + auto * 0.9) * mult,
   };
   return { tap, idle, mult };
 }
 
-export const CURRENCY_KEYS = ['gash', 'gold', 'electric', 'money'];
-export const CURRENCY_SYMBOL = { gash: '◆', gold: '●', electric: '⚡', money: '$' };
+export const CURRENCY_KEYS = ['gash', 'gold', 'electric', 'cash'];
+export const CURRENCY_SYMBOL = { gash: '◆', gold: '●', electric: '⚡', cash: '$' };

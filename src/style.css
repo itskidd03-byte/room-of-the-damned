@@ -175,7 +175,7 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 .res b { font-size: 9px; line-height: 1; margin-bottom: 2px; }
 .res span { font-size: 16px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: #eef3f1; }
 .res small { font-size: 7px; font-weight: 800; letter-spacing: 0.1em; color: #8497a3; margin-top: 1px; }
-.res.gash b { color: var(--gash); } .res.gold b { color: #f2cf7a; } .res.elec b { color: var(--elec); } .res.money b { color: #7fe0a0; }
+.res.gash b { color: var(--gash); } .res.gold b { color: #f2cf7a; } .res.elec b { color: var(--elec); } .res.cash b { color: #7fe0a0; }
 #btn-medkit { align-self: center; margin-left: 5px; padding: 7px 10px; background: rgba(20, 40, 36, 0.75); border: 1px solid #3a746c; color: #9ce9db; font-size: 14px; font-weight: 800; border-radius: 3px; cursor: pointer; white-space: nowrap; }
 #btn-medkit:hover { background: rgba(32, 64, 57, 0.9); border-color: #7fe0cd; }
 #btn-medkit span { font-size: 14px; }
@@ -550,7 +550,7 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 .res-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .res-pill { display: inline-flex; align-items: center; gap: 4px; padding: 4px 8px; background: #0c1216; border: 1px solid #263640; border-radius: 3px; font-size: 10px; font-weight: 700; letter-spacing: 0.06em; color: #9dafba; white-space: nowrap; }
 .res-pill b { color: #eef3f5; font-size: 11.5px; }
-.res-pill.gash b { color: var(--gash); } .res-pill.gold b { color: var(--gold2); } .res-pill.elec b { color: var(--elec); } .res-pill.money b { color: #7fe0a0; } .res-pill.money { border-color: #2c5a43; color: #9fe0bd; }
+.res-pill.gash b { color: var(--gash); } .res-pill.gold b { color: var(--gold2); } .res-pill.elec b { color: var(--elec); } .res-pill.cash b { color: #7fe0a0; } .res-pill.cash { border-color: #2c5a43; color: #9fe0bd; }
 .res-pill.weight.over { border-color: #7a302c; } .res-pill.weight.over b { color: #ff8677; }
 .res-pill.door-pill.bad b { color: #ff8677; }
 

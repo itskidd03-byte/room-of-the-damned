@@ -80,7 +80,7 @@ export class HUD {
         <div class="res gash"><b>◆</b><span id="res-gash">0</span><small>GASH</small></div>
         <div class="res gold"><b>●</b><span id="res-gold">0</span><small>GOLD</small></div>
         <div class="res elec"><b>⚡</b><span id="res-electric">0</span><small>ELECTRIC</small></div>
-        <div class="res money"><b>$</b><span id="res-money">0</span><small>MONEY</small></div>
+        <div class="res cash"><b>$</b><span id="res-cash">0</span><small>CASH</small></div>
         <button id="btn-medkit" title="Use medkit (H)">✚ <span id="medkit-count">1</span></button>
       </div>
     </div>
@@ -299,10 +299,10 @@ export class HUD {
         const r = g.tapComputer();
         if (r && r.ok) {
           const setT = (id, v) => { const e = this.modalRoot.querySelector('#' + id); if (e) e.textContent = String(v); };
-          setT('idle-gash', p.resources.gash); setT('idle-gold', p.resources.gold); setT('idle-electric', p.resources.electric); setT('idle-money', p.resources.money);
-          setT('res-gash', p.resources.gash); setT('res-gold', p.resources.gold); setT('res-electric', p.resources.electric); setT('res-money', p.resources.money);
+          setT('idle-gash', p.resources.gash); setT('idle-gold', p.resources.gold); setT('idle-electric', p.resources.electric); setT('idle-cash', p.resources.cash);
+          setT('res-gash', p.resources.gash); setT('res-gold', p.resources.gold); setT('res-electric', p.resources.electric); setT('res-cash', p.resources.cash);
           const idle = g.ensureIdle(); setT('idle-taps', idle.taps); setT('idle-earned', Math.floor(idle.earned || 0));
-          const fl = this.modalRoot.querySelector('#idle-float'); if (fl) { fl.textContent = `+${r.gain.gash} ◆  +${r.gain.gold} ●  +${r.gain.electric} ⚡  +$${r.gain.money}`; fl.classList.remove('pop'); void fl.offsetWidth; fl.classList.add('pop'); }
+          const fl = this.modalRoot.querySelector('#idle-float'); if (fl) { fl.textContent = `+${r.gain.gash} ◆  +${r.gain.gold} ●  +${r.gain.electric} ⚡  +$${r.gain.cash}`; fl.classList.remove('pop'); void fl.offsetWidth; fl.classList.add('pop'); }
           sound.play('pickup', { volume: 0.22 });
         } else if (r && r.msg) this.toast(r.msg, 'warn');
         break;
@@ -401,7 +401,7 @@ export class HUD {
     p = p || this.game.player;
     const mats = p ? MATERIAL_KEYS.map(k => `<span class="res-pill mat" title="${MATERIAL_INFO[k].desc}">${MATERIAL_INFO[k].icon} <b>${p.materials?.[k] || 0}</b> ${MATERIAL_INFO[k].name.toUpperCase()}</span>`).join('') : '';
     const rp = p ? `<span class="res-pill research">🔬 <b>${p.research || 0}</b> RESEARCH</span>` : '';
-    return `<div class="res-strip"><span class="res-pill gash">◆ <b>${res.gash || 0}</b> GASH</span><span class="res-pill gold">● <b>${res.gold || 0}</b> GOLD</span><span class="res-pill elec">⚡ <b>${res.electric || 0}</b> ELECTRIC</span><span class="res-pill money">$ <b>${res.money || 0}</b> MONEY</span>${mats}${rp}${extra}</div>`;
+    return `<div class="res-strip"><span class="res-pill gash">◆ <b>${res.gash || 0}</b> GASH</span><span class="res-pill gold">● <b>${res.gold || 0}</b> GOLD</span><span class="res-pill elec">⚡ <b>${res.electric || 0}</b> ELECTRIC</span><span class="res-pill cash">$ <b>${res.cash || 0}</b> CASH</span>${mats}${rp}${extra}</div>`;
   }
   _matStrip(p) {
     return `<div class="mat-strip">${MATERIAL_KEYS.map(k => `<span class="mat-pill" title="${MATERIAL_INFO[k].desc}">${MATERIAL_INFO[k].icon} <b>${p.materials?.[k] || 0}</b> ${MATERIAL_INFO[k].name}</span>`).join('')}<span class="mat-pill research">🔬 <b>${p.research || 0}</b> Research${p.research !== (this.profile.research?.points || 0) ? '' : ''}</span></div>`;
@@ -504,7 +504,7 @@ export class HUD {
     const g = this.game, now = g.time, powered = room.powered || {};
     const cd = (item.cooldownUntil || 0) - now;
     switch (item.type) {
-      case 'generator': { const gs = furnitureProdStats('generator', item.level); if (item.sabotaged) return { text: 'SABOTAGED', cls: 'bad' }; return item.on ? { text: `RUNNING ${Math.floor(item.stock || 0)}/${Math.round(gs.cap)}`, cls: 'good' } : { text: 'OFF', cls: 'off' }; }
+      case 'generator': { if (item.sabotaged) return { text: 'SABOTAGED', cls: 'bad' }; return item.on ? { text: 'RUNNING', cls: 'good' } : { text: 'OFF', cls: 'off' }; }
       case 'turret': if (item.on === false) return { text: 'DISARMED', cls: 'off' }; return powered[item.id] ? { text: 'ARMED', cls: 'good' } : { text: 'NO POWER', cls: 'bad' };
       case 'security': if (item.on === false) return { text: 'OFF', cls: 'off' }; if (!powered[item.id]) return { text: 'NO POWER', cls: 'bad' }; if (g.time < g.scanUntil) return { text: 'SCANNING', cls: 'good' }; return cd > 0 ? { text: `RECHARGE ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
       case 'med_station': if (item.on === false) return { text: 'OFF', cls: 'off' }; if (!powered[item.id]) return { text: 'NO POWER', cls: 'bad' }; return cd > 0 ? { text: `RECHARGE ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
@@ -513,7 +513,7 @@ export class HUD {
       case 'barricade': return cd > 0 ? { text: `PATCH ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
       case 'stove': return cd > 0 ? { text: `HOT ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
       case 'armor_stand': return cd > 0 ? { text: `RECHARGE ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
-      case 'bed': return g.player?.resting ? { text: 'RESTING', cls: 'good' } : { text: 'READY', cls: 'good' };
+      case 'bed': return g.player?.resting ? { text: 'IN BED', cls: 'good' } : { text: 'READY', cls: 'good' };
       default: {
         const prod = FURNITURE_PROD[item.type]; const def = FURNITURE[item.type];
         if (item.sabotaged) return { text: 'SABOTAGED', cls: 'bad' };
@@ -532,6 +532,7 @@ export class HUD {
     if (b.maxHealth) out.push(`Max health +${b.maxHealth}`);
     if (b.staminaRegen) out.push(`Stamina recovery +${pct(b.staminaRegen)}`);
     if (b.restHeal) out.push(`Bed rest heals ${b.restHeal} HP`);
+    if (b.sleepCash) out.push(`Lying in bed earns $${Math.round(b.sleepCash)} CASH/s`);
     if (b.meleeMult) out.push(`Melee damage +${pct(b.meleeMult)}`);
     if (b.repairBoost) out.push(`Repair effectiveness +${pct(b.repairBoost)}`);
     if (b.reloadSpeed) out.push(`Reload speed +${pct(b.reloadSpeed)}`);
@@ -613,14 +614,14 @@ export class HUD {
       detail += `<div class="detail-card">
         <div class="detail-head"><span class="detail-ico">${def.icon}</span><div><h3>${def.name} <small>${furnitureTierName(selItem.type, lv)} · LV ${lv}</small></h3><span class="tag ${this.itemTag(selItem, room).cls}">${this.itemTag(selItem, room).text}</span></div><span class="detail-key">#${idx}${def.power > 0 ? ` · ${def.power} POWER` : ''}</span></div>
         <p class="detail-desc">${def.desc}</p>
-        ${pr ? `<div class="prod-line"><span>OUTPUT <b>${(pr.rate * 60).toFixed(2)} ${prodKeyName(pr.key)}/min</b></span><span>STOCK <b>${Math.floor(selItem.stock || 0)} / ${Math.round(pr.cap)}</b></span>${prod.bonusKey ? `<span>BONUS <b>${(pr.bonusRate * 60).toFixed(2)} ${prodKeyName(prod.bonusKey)}/min</b></span>` : `<span>TIER <b>${furnitureTierName(selItem.type, lv)}</b></span>`}</div>` : ''}
+        ${pr ? (selItem.type === 'generator' ? `<div class="prod-line"><span>OUTPUT <b>+${pr.rate.toFixed(2)} ${prodKeyName(pr.key)}/s</b></span><span>BONUS <b>+${pr.bonusRate.toFixed(2)} ${prodKeyName(prod.bonusKey || 'scrap')}/s</b></span><span>PAYS YOU EVERY SECOND</span></div>` : `<div class="prod-line"><span>OUTPUT <b>${(pr.rate * 60).toFixed(2)} ${prodKeyName(pr.key)}/min</b></span><span>STOCK <b>${Math.floor(selItem.stock || 0)} / ${Math.round(pr.cap)}</b></span>${prod.bonusKey ? `<span>BONUS <b>${(pr.bonusRate * 60).toFixed(2)} ${prodKeyName(prod.bonusKey)}/min</b></span>` : `<span>TIER <b>${furnitureTierName(selItem.type, lv)}</b></span>`}</div>`) : ''}
         <div class="lvl-row"><div class="lvl-box cur"><small>CURRENT · ${furnitureTierName(selItem.type, lv)}</small><span>${furnitureLevelText(selItem.type, lv)}</span></div><div class="lvl-box next"><small>NEXT · ${furnitureTierName(selItem.type, next)}</small><span>${furnitureLevelText(selItem.type, next)}</span></div></div>
         <div class="use-note"><b>Use (E):</b> ${def.activeDesc}${def.power > 0 ? ` <em>Draws ${def.power} power.</em>` : ''}</div>
         ${selItem.type === 'turret' ? `<div class="prod-line"><span>AMMO <b>${selItem.ammo != null ? selItem.ammo : '—'} / ${selItem.ammoMax ?? '—'}</b></span><span>ARMOUR <b>${Math.ceil(selItem.hp ?? 0)} / ${selItem.maxHp ?? 0}</b></span></div>` : ''}
         <div class="detail-actions">
           ${selItem.type === 'turret' && ((selItem.hp != null && selItem.hp < selItem.maxHp - 0.5) || selItem.disabled) ? `<button class="btn btn-secondary btn-sm" data-action="turret-repair" data-id="${selItem.id}">REPAIR TURRET</button>` : ''}
           <button class="btn btn-primary btn-sm" data-action="furn-upgrade" data-id="${selItem.id}" ${afford ? '' : 'disabled'}>UPGRADE → ${furnitureTierName(selItem.type, next)} · ${fullCostText(cost)}</button>
-          <button class="btn btn-secondary btn-sm" data-action="furn-use" data-id="${selItem.id}">${prod && selItem.type !== 'research_lab' ? 'COLLECT' : def.bench ? 'OPEN' : selItem.type === 'bed' ? 'SLEEP' : selItem.type === 'computer' ? 'OPEN TERMINAL' : 'USE'}</button>
+          <button class="btn btn-secondary btn-sm" data-action="furn-use" data-id="${selItem.id}">${selItem.type === 'generator' ? (selItem.on === false ? 'SWITCH ON' : 'SWITCH OFF') : prod && selItem.type !== 'research_lab' ? 'COLLECT' : def.bench ? 'OPEN' : selItem.type === 'bed' ? (g.player?.resting ? 'GET UP' : 'LIE DOWN') : selItem.type === 'computer' ? 'OPEN TERMINAL' : 'USE'}</button>
           ${toggleable ? `<button class="btn btn-ghost btn-sm" data-action="furn-toggle" data-id="${selItem.id}">${selItem.on === false ? 'SWITCH ON' : 'SWITCH OFF'}</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-action="furn-rotate" data-id="${selItem.id}">ROTATE</button>
           <button class="btn btn-ghost btn-sm" data-action="furn-move" data-id="${selItem.id}">MOVE</button>
@@ -656,14 +657,14 @@ export class HUD {
 
     const cap = Math.round(buffs.powerCap || 0), used = buffs.powerUsed || 0, left = buffs.powerLeft || 0;
     const gens = room.furniture.filter(f => f.type === 'generator');
-    const genText = !gens.length ? 'No generator built. Buy one with MONEY. Powered stations stay offline.' : buffs.generatorSabotaged ? 'Generator SABOTAGED — interact with it to repair (22 GASH · 8 GOLD · 4 ELECTRIC).' : buffs.genOn ? `Generator running — produces ELECTRIC and GOLD, builds stock until collected.` : 'Generator switched OFF — interact to start it.';
+    const genText = !gens.length ? 'No generator built. Buy one with CASH. Powered stations stay offline.' : buffs.generatorSabotaged ? 'Generator SABOTAGED — interact with it to repair (22 GASH · 8 GOLD · 4 ELECTRIC).' : buffs.genOn ? `Generator running — adds +${(buffs.genRate || 0).toFixed(2)} ELECTRIC/s and +${((buffs.genRate || 0) * 0.5).toFixed(2)} SCRAP/s.` : 'Generator switched OFF — interact to start it.';
     const heat = Math.round(buffs.heat || 0);
     const powerCard = `<div class="side-card">
       <div class="side-card-head"><span>⚡ POWER GRID</span><span class="tag ${used > cap ? 'bad' : buffs.genOn ? 'good' : 'off'}">${used} / ${cap} USED</span></div>
       <div class="bar power"><i style="width:${cap ? clamp(used / cap * 100, 0, 100) : 0}%"></i></div>
       <div class="door-meta"><span>${left} power free</span><span>Priority: defences → benches → research</span></div>
       <p class="power-text ${buffs.generatorSabotaged ? 'bad' : buffs.genOn ? '' : 'dim'}">${genText}</p>
-      <div class="prod-line"><span>HEAT / NOISE <b>${heat}</b></span><span>GENERATION <b>+${((buffs.genRate || 0) * 60).toFixed(1)} ELECTRIC/min · +${((buffs.genRate || 0) * 0.6 * 60).toFixed(1)} GOLD/min</b></span></div>
+      <div class="prod-line"><span>HEAT / NOISE <b>${heat}</b></span><span>GENERATION <b>+${(buffs.genRate || 0).toFixed(2)} ELECTRIC/s · +${((buffs.genRate || 0) * 0.5).toFixed(2)} SCRAP/s</b></span></div>
       <small class="hint-p">High-output machines make your base hot: more heat means louder generator noise and more raiders investigating. Overloaded grids shut down lower-priority stations.</small>
     </div>`;
 
@@ -717,18 +718,18 @@ export class HUD {
           <span class="res-pill gash">◆ <b id="idle-gash">${res.gash || 0}</b> GASH</span>
           <span class="res-pill gold">● <b id="idle-gold">${res.gold || 0}</b> GOLD</span>
           <span class="res-pill elec">⚡ <b id="idle-electric">${res.electric || 0}</b> ELECTRIC</span>
-          <span class="res-pill money">$ <b id="idle-money">${res.money || 0}</b> MONEY</span>
+          <span class="res-pill cash">$ <b id="idle-cash">${res.cash || 0}</b> CASH</span>
         </div>
         <div class="idle-grid">
           <div class="idle-stage">
             <div class="idle-screen">
-              <div class="idle-read"><span>TAP PAYOUT</span><b>+${rates.tap.gash} ◆ · +${rates.tap.gold} ● · +${rates.tap.electric} ⚡ · +$${rates.tap.money}</b></div>
-              <div class="idle-read"><span>IDLE INCOME</span><b>${f2(rates.idle.gash)} ◆ · ${f2(rates.idle.gold)} ● · ${f2(rates.idle.electric)} ⚡ · $${f2(rates.idle.money)} / s</b></div>
+              <div class="idle-read"><span>TAP PAYOUT</span><b>+${rates.tap.gash} ◆ · +${rates.tap.gold} ● · +${rates.tap.electric} ⚡ · +$${rates.tap.cash}</b></div>
+              <div class="idle-read"><span>IDLE INCOME</span><b>${f2(rates.idle.gash)} ◆ · ${f2(rates.idle.gold)} ● · ${f2(rates.idle.electric)} ⚡ · $${f2(rates.idle.cash)} / s</b></div>
               <button class="idle-tap-btn" data-action="idle-tap" ${online ? '' : 'disabled'}>TAP TO RUN PROCESS</button>
               <div class="idle-float" id="idle-float"></div>
               <div class="idle-stats">TAPS <b id="idle-taps">${idle.taps || 0}</b> · TOTAL EARNED <b id="idle-earned">${Math.floor(idle.earned || 0)}</b></div>
             </div>
-            ${online ? '<p class="hint-p">Every tap pays GASH, GOLD, ELECTRIC and MONEY. Auto Script pays every second while the computer has power, even with this window closed. Upgrades are saved to your profile.</p>' : '<p class="hint-p warn">The Ops Computer needs 2 power. Build a Generator, switch it on and keep it running to go online.</p>'}
+            ${online ? '<p class="hint-p">Every tap pays GASH, GOLD, ELECTRIC and CASH. Idle income runs every second while the computer has power — with this window open or closed. Upgrades have no level cap and are saved to your profile.</p>' : '<p class="hint-p warn">The Ops Computer needs 2 power. Build a Generator, switch it on and keep it running to go online.</p>'}
           </div>
           <div class="idle-side">
             <h3 class="sec-title">UPGRADES <small>permanent · saved to your profile</small></h3>
@@ -736,6 +737,21 @@ export class HUD {
           </div>
         </div>
       </div>`);
+  }
+
+  /** Live refresh of the TapNet terminal counters while idle income ticks with the window open. */
+  updateIdleModal() {
+    if (!this.modal || this.modal.name !== 'computer') return;
+    const g = this.game, p = g.player; if (!p || !g.world) return;
+    const setT = (id, v) => { const el = this.modalRoot.querySelector('#' + id); if (el && el.textContent !== String(v)) el.textContent = String(v); };
+    setT('idle-gash', p.resources.gash); setT('idle-gold', p.resources.gold); setT('idle-electric', p.resources.electric); setT('idle-cash', p.resources.cash || 0);
+    const idle = g.ensureIdle(); setT('idle-taps', idle.taps || 0); setT('idle-earned', Math.floor(idle.earned || 0));
+    const online = g.computerOnline();
+    this.modalRoot.querySelectorAll('[data-action="idle-buy"]').forEach(btn => {
+      const k = btn.dataset.key; if (!IDLE_UPGRADES[k]) return;
+      const afford = online && g.canPay(idleUpgradeCost(k, idle[k] || 0));
+      if (btn.disabled !== !afford) btn.disabled = !afford;
+    });
   }
 
   _fortifyTab(room, p, res, buffs, fx, md) {
@@ -906,7 +922,7 @@ export class HUD {
 
     const cap = Math.round(buffs.powerCap || 0), used = buffs.powerUsed || 0, left = buffs.powerLeft || 0;
     const gens = room.furniture.filter(f => f.type === 'generator');
-    const genText = !gens.length ? 'No generator built. Powered stations stay offline.' : buffs.generatorSabotaged ? 'Generator SABOTAGED — interact with it to repair (22 GASH · 8 GOLD · 4 ELECTRIC).' : buffs.genOn ? `Generator running — produces ELECTRIC while you survive (${fmtTime(0)} base +${(buffs.genRate || 0).toFixed(3)}/s).` : 'Generator switched OFF — interact to start it.';
+    const genText = !gens.length ? 'No generator built. Powered stations stay offline.' : buffs.generatorSabotaged ? 'Generator SABOTAGED — interact with it to repair (22 GASH · 8 GOLD · 4 ELECTRIC).' : buffs.genOn ? `Generator running — adds +${(buffs.genRate || 0).toFixed(2)} ELECTRIC/s and +${((buffs.genRate || 0) * 0.5).toFixed(2)} SCRAP/s.` : 'Generator switched OFF — interact to start it.';
     const powerCard = `<div class="side-card">
       <div class="side-card-head"><span>⚡ POWER GRID</span><span class="tag ${used > cap ? 'bad' : buffs.genOn ? 'good' : 'off'}">${used} / ${cap} USED</span></div>
       <div class="bar power"><i style="width:${cap ? clamp(used / cap * 100, 0, 100) : 0}%"></i></div>
@@ -1192,7 +1208,7 @@ export class HUD {
     }
 
     // --- resources
-    this.txt('res-gash', String(p.resources.gash)); this.txt('res-gold', String(p.resources.gold)); this.txt('res-electric', String(p.resources.electric)); this.txt('res-money', String(p.resources.money || 0));
+    this.txt('res-gash', String(p.resources.gash)); this.txt('res-gold', String(p.resources.gold)); this.txt('res-electric', String(p.resources.electric)); this.txt('res-cash', String(p.resources.cash || 0));
     this.txt('medkit-count', String(p.medkits));
 
     // --- stealth meters
@@ -1214,7 +1230,7 @@ export class HUD {
     }
     const resting = !!p.resting;
     this.el('resting-indicator')?.classList.toggle('hidden', !resting || !!this.modal);
-    if (resting) this.txt('resting-indicator', `RESTING · ${Math.max(0, p.restEnd - now).toFixed(1)}s  (move to wake)`);
+    if (resting) this.txt('resting-indicator', `IN BED · +$${p.restCash || 0} CASH/s · ${this.app.isTouch ? 'USE' : 'E'} TO GET UP · $${Math.floor(p.restEarned || 0)} EARNED`);
     const downed = !!p.downed;
     const placing = !!g.placement;
     const showPrompt = playing && !searching && !resting && !downed && !placing && p.alive && p.interact;

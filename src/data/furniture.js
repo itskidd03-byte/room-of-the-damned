@@ -18,13 +18,13 @@ export const MAX_FURNITURE = 48;
 export const FURNITURE = {
   bed: {
     name: 'Survivor Bed', icon: '🛏', power: 0, solid: true, radius: 0.85, action: 'Sleep',
-    desc: 'Sleep to heal, recover stamina and earn MONEY. Upgrades raise sleep income.',
-    activeDesc: 'Sleep for 5 seconds: restores health and pays MONEY. Move or take damage to wake.',
+    desc: 'Lie in bed to heal, recover stamina and earn CASH every second. Press USE again to get up. Upgrades raise the cash rate.',
+    activeDesc: 'Lie down or get up. While lying in bed you earn CASH every second and recover health and stamina. Press USE again to get up.',
     cost: { gash: 20 }, upgradeCosts: [{ gash: 35, electric: 2 }, { gash: 55, gold: 15, electric: 8 }],
     levels: [
-      { stats: { staminaRegen: 0.15, restHeal: 22, sleepMoney: 45 }, text: 'Stamina regen +15% · Sleep earns $45' },
-      { stats: { staminaRegen: 0.25, restHeal: 32 }, text: 'Stamina regen +25% · Rest heals 32 HP' },
-      { stats: { staminaRegen: 0.35, restHeal: 44 }, text: 'Stamina regen +35% · Rest heals 44 HP' },
+      { stats: { staminaRegen: 0.15, restHeal: 22, sleepCash: 9 }, text: 'Stamina regen +15% · Lying in bed earns $9 CASH/s' },
+      { stats: { staminaRegen: 0.25, restHeal: 32 }, text: 'Stamina regen +25% · Rest heals 32 HP · $18 CASH/s' },
+      { stats: { staminaRegen: 0.35, restHeal: 44 }, text: 'Stamina regen +35% · Rest heals 44 HP · $36 CASH/s' },
     ],
   },
   melee_bench: {
@@ -62,13 +62,13 @@ export const FURNITURE = {
   },
   generator: {
     name: 'Generator', icon: '⚡', power: -1, solid: true, radius: 0.9, action: 'Toggle Power',
-    desc: 'Buy a generator with MONEY. It makes ELECTRIC and GOLD while it runs, and powers turrets, security, computers and benches.',
-    activeDesc: 'Switch the generator on or off. When on it builds a stock of ELECTRIC and GOLD — use E to collect it.',
-    cost: { money: 100, gash: 25, mats: { scrap: 4 } }, upgradeCosts: [{ gash: 60, gold: 12, electric: 25 }, { gash: 90, gold: 30, electric: 45 }],
+    desc: 'Buy a generator with CASH. While it runs it adds ELECTRIC and SCRAP every second, and powers turrets, security, computers and benches.',
+    activeDesc: 'Switch the generator on or off. While on it adds ELECTRIC and SCRAP every second.',
+    cost: { cash: 100, gash: 25, mats: { scrap: 4 } }, upgradeCosts: [{ gash: 60, gold: 12, electric: 25 }, { gash: 90, gold: 30, electric: 45 }],
     levels: [
-      { stats: { powerCap: 3, genRate: 0.16 }, text: 'Power capacity 3 · produces ELECTRIC and GOLD' },
-      { stats: { powerCap: 5, genRate: 0.091 }, text: 'Power capacity 5 · +1 ELECTRIC every 11 s' },
-      { stats: { powerCap: 7, genRate: 0.125 }, text: 'Power capacity 7 · +1 ELECTRIC every 8 s' },
+      { stats: { powerCap: 3, genRate: 0.5 }, text: 'Power capacity 3 · gives ELECTRIC and SCRAP every second' },
+      { stats: { powerCap: 5, genRate: 0.091 }, text: 'Power capacity 5 · double output' },
+      { stats: { powerCap: 7, genRate: 0.125 }, text: 'Power capacity 7 · quadruple output' },
     ],
   },
   med_station: {
@@ -161,7 +161,7 @@ function mk(name, icon, category, desc, activeDesc, cost, baseStats, extra = {})
 }
 Object.assign(FURNITURE, {
   // ---- power & production (all accumulate stock; use E / Collect to gather) ----
-  computer: mk('Ops Computer', '🖥', 'production', 'Buy with ELECTRIC. Runs the TapNet idle terminal: tap to earn GASH, GOLD, ELECTRIC and MONEY. Needs 2 power.', 'Open the TapNet terminal: tap for all four currencies and buy permanent upgrades.', { electric: 20, gold: 10, mats: { scrap: 4 } }, { idleBoost: 0.35 }, { power: 2, radius: 0.9, action: 'Use Computer' }),
+  computer: mk('Ops Computer', '🖥', 'production', 'Buy with ELECTRIC. Runs the TapNet idle terminal: tap to earn GASH, GOLD, ELECTRIC and CASH. Needs 2 power.', 'Open the TapNet terminal: tap for all four currencies and buy permanent upgrades.', { electric: 20, gold: 10, mats: { scrap: 4 } }, { idleBoost: 0.35 }, { power: 2, radius: 0.9, action: 'Use Computer' }),
   scrap_gen: mk('Basic Scrap Generator', '♻', 'production', 'Slowly produces scrap from loose debris. Quiet, needs no power.', 'Collect the scrap it has gathered.', { gash: 35, gold: 6 }, { genRate: 0.12, stockCap: 12 }, { radius: 0.8 }),
   gold_gen: mk('Gold Recovery Machine', '🪙', 'production', 'Leaches GOLD from processed scrap. Needs 1 power.', 'Collect the recovered gold.', { gash: 70, gold: 10, electric: 5, mats: { scrap: 8 } }, { genRate: 0.055, stockCap: 8 }, { power: 1, radius: 0.85 }),
   processor: mk('Industrial Resource Processor', '🏭', 'production', 'Processes raw salvage into a steady scrap feed. Needs 1 power.', 'Collect processed scrap.', { gash: 80, gold: 20, electric: 10, mats: { scrap: 10, mech_parts: 1 } }, { genRate: 0.28, stockCap: 24 }, { power: 1, radius: 0.95 }),
@@ -193,7 +193,7 @@ export const DOOR_LEVELS = DOOR_TIERS;
 // Positive stats double every level. Cooldowns/intervals halve every level. Costs double every level.
 const DIVIDE_KEYS = /Interval|Cooldown/;
 const STAT_LABELS = {
-  staminaRegen: (v) => `Stamina regen +${Math.round(v * 100)}%`, restHeal: (v) => `Rest heals ${Math.round(v)} HP`, sleepMoney: (v) => `Sleep earns $${Math.round(v)} MONEY`, idleBoost: (v) => `Terminal output +${Math.round(v * 100)}%`,
+  staminaRegen: (v) => `Stamina regen +${Math.round(v * 100)}%`, restHeal: (v) => `Rest heals ${Math.round(v)} HP`, sleepCash: (v) => `Lying in bed earns $${Math.round(v)} CASH/s`, idleBoost: (v) => `Terminal output +${Math.round(v * 100)}%`,
   idleRate: (v) => `Idle rate ${v.toFixed(2)}/s`,
   meleeMult: (v) => `Melee damage +${Math.round(v * 100)}%`, repairBoost: (v) => `Repairs +${Math.round(v * 100)}%`,
   reloadSpeed: (v) => `Reload speed +${Math.round(v * 100)}%`, ammoYield: (v) => `Ammo yield +${Math.round(v * 100)}%`,

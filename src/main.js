@@ -292,6 +292,9 @@ function frame(now) {
   const paused = modalOpen || hud.isModalOpen();
   if (!paused && (game.state === 'playing' || game.state === 'dead' || game.state === 'spectating')) {
     try { game.update(dt); } catch (err) { console.error('Game update error', err); }
+  } else if (paused && hud.modal && hud.modal.name === 'computer' && game.state === 'playing') {
+    // TapNet keeps earning while its window is open, then shows the new totals.
+    try { game.updateComputer(dt); hud.updateIdleModal(); } catch (err) { console.error('Idle update error', err); }
   }
   if (game.scene && game.camera) {
     try { renderer.render(game.scene, game.camera); } catch (err) { console.error('Render error', err); }

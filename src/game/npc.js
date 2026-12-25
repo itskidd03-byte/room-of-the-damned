@@ -591,7 +591,7 @@ export class NPC {
         this.resources.gash = (this.resources.gash || 0) + Math.round(3 * mult);
         this.resources.gold = (this.resources.gold || 0) + Math.round(1 * mult);
         this.resources.electric = (this.resources.electric || 0) + Math.round(1 * mult);
-        this.resources.money = (this.resources.money || 0) + Math.round(4 * mult);
+        this.resources.cash = (this.resources.cash || 0) + Math.round(4 * mult);
         this.computerAt = now + 20; did = true;
       }
     }
@@ -608,13 +608,14 @@ export class NPC {
   }
   tryTacticalChores(now) {
     const g = this.game, w = g.world;
-    // sleep in bed to earn MONEY: NPCs use the same bed rule as the player, upgraded beds pay more
+    // lie in bed to earn CASH: NPCs use the same bed cash-per-second rate as the player
     const choresFurn = this._baseFurniture();
     const choreBed = this._bench(choresFurn, 'bed');
-    if (choreBed && now >= (this.bedMoneyAt || 0)) {
-      const reward = Math.round(furnitureStats('bed', choreBed.level).sleepMoney || 45);
-      this.resources.money = (this.resources.money || 0) + reward;
-      this.bedMoneyAt = now + (this.aiTier === 'veteran' ? 16 : this.aiTier === 'normal' ? 22 : 32);
+    if (choreBed && now >= (this.bedCashAt || 0)) {
+      const rate = furnitureStats('bed', choreBed.level).sleepCash || 9;
+      const reward = Math.max(5, Math.round(rate * 5));
+      this.resources.cash = (this.resources.cash || 0) + reward;
+      this.bedCashAt = now + (this.aiTier === 'veteran' ? 16 : this.aiTier === 'normal' ? 22 : 32);
     }
     // medical station / lab / medkits
     if (this.health < this.maxHealth * 0.6) {
