@@ -1,0 +1,46 @@
+{
+  "source": "Poly Haven (polyhaven.com)",
+  "license": "CC0",
+  "downloaded": "2026-12-25T06:35:59.299Z",
+  "assets": {
+    "old_wood_floor": [
+      "Diffuse",
+      "nor_gl",
+      "Rough"
+    ],
+    "concrete_floor_01": [
+      "Diffuse",
+      "nor_gl"
+    ],
+    "dirty_tiles": [
+      "Diffuse",
+      "nor_gl"
+    ],
+    "damaged_plaster": [
+      "Diffuse",
+      "nor_gl"
+    ],
+    "brick_wall_001": [
+      "Diffuse",
+      "nor_gl"
+    ],
+    "metal_plate": [
+      "Diffuse",
+      "nor_gl",
+      "Rough"
+    ],
+    "dirty_carpet": [
+      "Diffuse"
+    ],
+    "denim_fabric": [
+      "Diffuse"
+    ],
+    "concrete_block_wall_02": [
+      "Diffuse",
+      "nor_gl"
+    ],
+    "fabric_pattern_07": [
+      "Diffuse"
+    ]
+  }
+}

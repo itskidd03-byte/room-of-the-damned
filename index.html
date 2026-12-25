@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <meta name="theme-color" content="#0b0e11" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <title>Room of the Damned — Last Man Standing</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='12' fill='%230d1114'/%3E%3Cpath d='M14 12h22v24H14z' fill='%23a63232'/%3E%3Cpath d='M38 16h12v20H38z' fill='%2391a3ad'/%3E%3Ccircle cx='30' cy='48' r='8' fill='%23d8b25e'/%3E%3C/svg%3E" />
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="game-canvas" aria-label="Room of the Damned game viewport"></canvas>
+      <div id="hud" class="hidden"></div>
+      <div id="toast-root"></div>
+      <div id="touch-ui">
+        <div id="look-zone"></div>
+        <div id="joy-zone"><div id="joy-base"><div id="joy-knob"></div></div><span class="joy-label">MOVE</span></div>
+        <div id="touch-buttons">
+          <button class="tbtn fire" data-touch="fire" aria-label="Fire">FIRE</button>
+          <button class="tbtn aim" data-touch="aim" aria-label="Aim">AIM</button>
+          <button class="tbtn" data-touch="reload" aria-label="Reload">RELOAD</button>
+          <button class="tbtn" data-touch="crouch" aria-label="Change stance">STANCE</button>
+          <button class="tbtn" data-touch="sprint" aria-label="Sprint">RUN</button>
+          <button class="tbtn" data-touch="jump" aria-label="Jump">JUMP</button>
+          <button class="tbtn use" data-touch="interact" aria-label="Interact">USE</button>
+          <button class="tbtn" data-touch="build" aria-label="Open room build mode">BUILD</button>
+          <button class="tbtn" data-touch="peekleft" aria-label="Peek left">PEEK L</button>
+          <button class="tbtn" data-touch="peekright" aria-label="Peek right">PEEK R</button>
+          <button class="tbtn" data-touch="swap" aria-label="Swap weapon">SWAP</button>
+        </div>
+      </div>
+      <div id="menu-root"></div>
+      <div id="modal-root"></div>
+    </div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
