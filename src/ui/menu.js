@@ -15,6 +15,7 @@ import { saveProfile, resetProfile } from '../systems/profile.js';
 import { sound } from '../systems/audio.js';
 import { mountSkillTree } from './skilltree.js';
 
+const APP_VERSION = (typeof __APP_VERSION__ !== 'undefined') ? String(__APP_VERSION__) : 'dev';
 const asOpts = arr => arr.map(s => (typeof s === 'string' ? { id: s, name: s } : s));
 const CHAR_ROWS = [
   ['Body Type', 'body', BODY_TYPES],
@@ -43,6 +44,7 @@ export class Menu {
   constructor(root, profile, game, app) {
     this.root = root; this.profile = profile; this.game = game; this.app = app;
     this.screen = 'home'; this.preview = null; this._confirmReset = false; this._raf = 0;
+    this._update = { state: 'idle', remote: '' };
     this.setup = {
       mapId: 'apartment', difficulty: 'normal', npcCount: 6, speed: 'normal', bloodHunt: true,
       mapSize: 'medium', roomSize: 'standard', resourceDensity: 1, trapDensity: 1, mix: { ...MIX_DEFAULT },
@@ -131,6 +133,7 @@ export class Menu {
       case 'sound': this.profile.settings.muted = !this.profile.settings.muted; saveProfile(this.profile); this.app.applySettings?.(); sound.play('ui'); this.render(); break;
       case 'fps': this.profile.settings.showFps = !this.profile.settings.showFps; saveProfile(this.profile); this.app.applySettings?.(); this.render(); break;
       case 'fullscreen': this._toggleFullscreen(); break;
+      case 'update': this._checkForUpdate(); break;
       case 'reset': {
         if (!this._confirmReset) { this._confirmReset = true; this.render(); break; }
         const fresh = resetProfile(); Object.assign(this.profile, fresh);
@@ -496,6 +499,51 @@ export class Menu {
     </div>`;
   }
 
+  // ---------- UPDATE TO LATEST VERSION ----------
+  _updateLabel() {
+    const st = this._update ? this._update.state : 'idle';
+    if (st === 'checking') return 'CHECKING FOR UPDATES…';
+    if (st === 'found') return 'UPDATING…';
+    if (st === 'latest') return 'CHECK AGAIN';
+    return 'UPDATE TO LATEST VERSION';
+  }
+  _updateNote() {
+    const u = this._update || { state: 'idle' };
+    if (u.state === 'checking') return 'Checking the server for a newer build…';
+    if (u.state === 'found') return `New version found (${escapeHtml(u.remote)}). Reloading the game now…`;
+    if (u.state === 'latest') return `You are on the latest version (${escapeHtml(APP_VERSION)}).`;
+    if (u.state === 'error') return 'Could not check for updates. Check your connection and try again.';
+    return 'Checks the server for a newer build and reloads the game. Your saved progress stays on this device.';
+  }
+  async _checkForUpdate() {
+    if (this._update && (this._update.state === 'checking' || this._update.state === 'found')) return;
+    const keepScroll = () => { const st = this.root.scrollTop; this.render(); this.root.scrollTop = st; };
+    this._update = { state: 'checking', remote: '' }; keepScroll();
+    let remote = '';
+    try {
+      const dir = location.href.split('#')[0].split('?')[0].replace(/[^/]*$/, '');
+      const res = await fetch(`${dir}version.json?ts=${Date.now()}`, { cache: 'no-store' });
+      if (!res.ok) throw new Error('http ' + res.status);
+      const data = await res.json();
+      remote = String((data && data.version) || '').trim();
+      if (!remote) throw new Error('missing version');
+    } catch (e) {
+      this._update = { state: 'error', remote: '' }; keepScroll(); return;
+    }
+    if (remote !== APP_VERSION) {
+      this._update = { state: 'found', remote }; keepScroll();
+      await new Promise((r) => setTimeout(r, 900));
+      try { if (typeof caches !== 'undefined') { const keys = await caches.keys(); await Promise.all(keys.map((k) => caches.delete(k))); } } catch (e) { /* ignore */ }
+      try {
+        const target = new URL(location.href.split('#')[0].split('?')[0]);
+        target.searchParams.set('v', remote);
+        location.replace(target.href);
+      } catch (e) { location.reload(); }
+      return;
+    }
+    this._update = { state: 'latest', remote }; keepScroll();
+  }
+
   // ---------- SETTINGS ----------
   _settingsHTML() {
     const s = this.profile.settings;
@@ -504,6 +552,13 @@ export class Menu {
     return `<div class="menu-screen sub-screen settings-screen">
       ${this._subHead('SETTINGS', 'OPTIONS & ACCESSIBILITY', 'home', `<span class="pt-pill">PROFILE SAVED LOCALLY</span>`)}
       <div class="settings-body">
+        <section class="g-card update-card">
+          <h3 class="sec-title">GAME VERSION <small>installed build: <b class="ver-code">${escapeHtml(APP_VERSION)}</b></small></h3>
+          <div class="setting-row update-row">
+            <div><b>Update game</b><small data-update-note>${this._updateNote()}</small></div>
+            <button class="btn btn-primary" data-act="update" ${(this._update && (this._update.state === 'checking' || this._update.state === 'found')) ? 'disabled' : ''}>${this._updateLabel()}</button>
+          </div>
+        </section>
         <section class="g-card">
           <h3 class="sec-title">GRAPHICS QUALITY <small>applies to your next match</small></h3>
           <div class="opt-row three">${qbtn('battery', 'BATTERY', 'Minimum GPU load: 75% resolution, no shadows. Best for long sessions on phones.')}${qbtn('performance', 'PERFORMANCE', 'Fast and flat: 1× resolution, no shadows. Targets 60 FPS on weak devices.')}${qbtn('low', 'LOW', 'Low resolution, no shadows, fewer lights.')}${qbtn('medium', 'MEDIUM', 'Balanced. 1.35× pixel ratio, shadows off.')}${qbtn('high', 'HIGH', 'Cinematic shadows, flashlight shadows and sharp resolution.')}${qbtn('enhanced', 'ENHANCED', 'Maximum visual quality: full shadows and highest pixel ratio for capable devices.')}</div>

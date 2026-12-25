@@ -1081,3 +1081,11 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 #model-loading .ml-bar { height: 6px; margin: 10px 0 6px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
 #model-loading .ml-bar i { display: block; height: 100%; width: 0%; background: #d8b25e; transition: width 0.12s linear; }
 #model-loading .ml-count { opacity: 0.7; letter-spacing: 0.06em; }
+
+/* Settings · update to latest version row */
+.update-card { border-color: #3a4d3a; }
+.update-row > div { flex: 1 1 220px; min-width: 0; }
+.update-row .btn { flex: 0 0 auto; min-width: 180px; justify-content: center; }
+.update-row .btn[disabled] { opacity: 0.65; cursor: default; }
+.sec-title .ver-code { font-family: ui-monospace, Consolas, monospace; font-size: 9.5px; letter-spacing: 0.02em; color: #b9c8d0; font-weight: 600; word-break: break-all; }
+@media (max-width: 520px) { .update-row .btn { width: 100%; } }
