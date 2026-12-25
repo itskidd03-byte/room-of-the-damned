@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { standard, flat, decalTexture, signMaterial } from './textures.js';
+import { PROP_MODELS } from '../data/modelRecipes.js';
+import { makePart } from './models.js';
 
 // ============================================================ ENVIRONMENT PROP LIBRARY
 // Real modular low-poly props used to dress corridors and rooms. Geometry is shared and
@@ -123,6 +125,8 @@ export function buildFireExtinguisher() {
 
 /** Floor trash pile: bags, cans, papers. No collider (kept close to walls). */
 export function buildTrashPile(seed = 1) {
+  const built = buildPropCluster(PROP_MODELS.trash, seed);
+  if (built) return built;
   const M = mats(), g = new THREE.Group();
   let s = seed * 9301 + 49297;
   const rnd = () => { s = (s * 233280 + 9301) % 2147483647; return s / 2147483647; };
@@ -137,6 +141,8 @@ export function buildTrashPile(seed = 1) {
 
 /** Broken furniture / rubble debris. */
 export function buildDebrisPile(seed = 1) {
+  const built = buildPropCluster(PROP_MODELS.debris, seed);
+  if (built) return built;
   const M = mats(), g = new THREE.Group();
   let s = seed * 4271 + 7919;
   const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
@@ -182,6 +188,8 @@ export function buildNoticeBoard(seed = 1, label = 'SHELTER NOTICE') {
 
 /** Dark window with boards and broken glass shards. Mounted on a wall, facing local -Z. */
 export function buildBrokenWindow(w = 1.5, h = 1.15) {
+  const inst = makePart(w > 1.4 ? PROP_MODELS.window_large : PROP_MODELS.window_small, { lod: true, lodDist: 16 });
+  if (inst) { const g = new THREE.Group(); g.add(inst); return g; }
   const M = mats(), g = new THREE.Group();
   add(g, BOX, M.woodDark, [0, 0, 0], [w + 0.18, h + 0.18, 0.1]);
   add(g, BOX, M.black, [0, 0, -0.045], [w, h, 0.04]);
@@ -207,6 +215,8 @@ export function buildCeilingVent() {
 
 /** Overturned / broken chair or stool. */
 export function buildBrokenChair() {
+  const inst = makePart(PROP_MODELS.broken_chair, { lod: true, lodDist: 16 });
+  if (inst) { const g = new THREE.Group(); g.add(inst); return g; }
   const M = mats(), g = new THREE.Group();
   add(g, BOX, M.wood, [0, 0.25, 0], [0.48, 0.06, 0.46], [0.2, 0, 0.3]);
   add(g, BOX, M.woodDark, [0.12, 0.56, 0.18], [0.46, 0.5, 0.055], [0.35, 0.2, 0.28]);
@@ -217,6 +227,8 @@ export function buildBrokenChair() {
 
 /** Old mattress / abandoned bedding pile. */
 export function buildOldMattress() {
+  const inst = makePart(PROP_MODELS.old_mattress, { lod: true, lodDist: 16 });
+  if (inst) { const g = new THREE.Group(); g.add(inst); return g; }
   const M = mats(), g = new THREE.Group();
   add(g, BOX, flat('#6d6a5c', { roughness: 0.96 }), [0, 0.11, 0], [0.95, 0.22, 1.85], [0, 0.1, 0]);
   add(g, BOX, flat('#57483c', { roughness: 0.97 }), [0.05, 0.25, 0.35], [0.9, 0.07, 1.0], [0.08, 0.15, 0.06]);
@@ -230,4 +242,19 @@ export function buildWallStain(seed = 1) {
   const m = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
   const mesh = new THREE.Mesh(new THREE.PlaneGeometry(1.1 + (seed % 4) * 0.22, 1.0 + (seed % 3) * 0.2), m);
   return mesh;
+}
+
+/** Compose a cluster of real GLB props (trash, debris). Returns null until models are loaded. */
+function buildPropCluster(list, seed = 1) {
+  if (!Array.isArray(list) || !list.length) return null;
+  const g = new THREE.Group(); let s = seed * 733 + 17;
+  const rnd = () => { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; };
+  for (const part of list) {
+    const inst = makePart(part, { lod: true, lodDist: 15 });
+    if (!inst) return null;
+    inst.position.x += (rnd() - 0.5) * 0.3; inst.position.z += (rnd() - 0.5) * 0.3;
+    inst.rotation.y += (rnd() - 0.5) * 0.6;
+    g.add(inst);
+  }
+  return g;
 }

@@ -4,6 +4,8 @@ import {
   HEIGHTS, BUILDS, BACKPACKS, GLOVES, BOOT_COLORS, TOPS,
 } from '../data/characters.js';
 import { flat, getTexture, fabricMat } from './textures.js';
+import { CHARACTER_MODELS } from '../data/modelRecipes.js';
+import { makeModel, getCharacterClips } from './models.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const SPH = new THREE.SphereGeometry(0.5, 12, 9);
@@ -38,6 +40,91 @@ export function resolveLook(app = {}) {
     bootC: col(BOOT_COLORS, a.boots), packC: (BACKPACKS.find(b => b.id === a.backpack) || {}).c || '#5a5245',
     heightV: (HEIGHTS.find(h => h.id === a.height) || HEIGHTS[1]).v, buildV: (BUILDS.find(b => b.id === a.build) || BUILDS[1]).v,
   };
+}
+
+/** Pick a real rigged Quaternius character model that matches the chosen look. */
+function pickCharacterModel(L) {
+  const female = L.body === 'female', top = L.top || 'streetwear';
+  let idx = 0;
+  if (female) idx = top === 'coat' ? 3 : (top === 'jacket' || top === 'flannel' || top === 'streetwear') ? 2 : (top === 'tactical' || top === 'hoodie') ? 1 : 0;
+  else idx = top === 'coat' ? 3 : (top === 'jacket' || top === 'flannel') ? 2 : (top === 'tactical' || top === 'hoodie') ? 1 : 0;
+  const list = CHARACTER_MODELS[female ? 'female' : 'male'] || [];
+  return [list[idx], ...list.filter((_, i) => i !== idx)].filter(Boolean);
+}
+
+function playClip(m, name, once = false) {
+  const clip = m.clips[name] || (name === 'run' ? m.clips.walk : null) || (name === 'walk' ? m.clips.idle : null) || m.clips.idle;
+  if (!clip) return;
+  if (m.currentName === name) return;
+  const old = m.current;
+  const action = m.mixer.clipAction(clip);
+  action.enabled = true;
+  action.setEffectiveWeight(1);
+  action.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+  action.clampWhenFinished = !!once;
+  action.reset();
+  if (old && old !== action) { action.crossFadeFrom(old, 0.16, false); } else { action.fadeIn(0.12); }
+  action.play();
+  m.current = action; m.currentName = name; m.currentClip = clip;
+}
+
+/** Drive the real rigged character: real GLB animation clips for idle / walk / run / attack / death / rest. */
+function updateGlbCharacter(ch, dt, p = {}) {
+  const m = ch.glb; if (!m) return;
+  const speed = p.speed || 0;
+  const stance = p.stance || ch.stance || 'stand';
+  const lying = !!p.downed || !!p.lying || stance === 'prone';
+  const resting = !!p.resting;
+  const attacking = p.attackT >= 0 && p.attackT <= 1;
+  const clamber = p.clamberT != null && p.clamberT >= 0 && p.clamberT <= 1;
+  let name = 'idle', once = false;
+  if (ch.dead) { name = 'death'; once = true; }
+  else if (resting) name = 'sit';
+  else if (lying) name = 'idle';
+  else if (attacking) { name = 'attack'; once = true; }
+  else if (clamber) name = 'jump';
+  else if (speed > 3.9) name = 'run';
+  else if (speed > 0.25) name = 'walk';
+  playClip(m, name, once);
+  // Playback speed follows movement speed so feet do not slide.
+  if (m.current) {
+    const rate = name === 'run' ? THREE.MathUtils.clamp(speed / 4.8, 0.65, 1.55) : name === 'walk' ? THREE.MathUtils.clamp(speed / 1.6, 0.55, 1.6) : 1;
+    m.current.setEffectiveTimeScale(rate);
+  }
+  m.mixer.update(dt);
+  // Hold the weapon in the real right-hand bone (if present) so the gun follows the GLB animation.
+  if (m.handMount) {
+    const w = ch.currentWeapon;
+    if (w && w.visible !== false) {
+      m.handMount.visible = true;
+      if (m.palm) {
+        ch.root.updateWorldMatrix(true, true);
+        m.palm.getWorldPosition(m.tmpV);
+        ch.root.worldToLocal(m.tmpV);
+        m.handMount.position.set(m.tmpV.x, m.tmpV.y + 0.02, m.tmpV.z - 0.02);
+      } else {
+        m.handMount.position.set(0.24, 0.82, -0.1);
+      }
+      const at = (p.attackT != null && p.attackT >= 0 && p.attackT <= 1) ? p.attackT : (p.executeT != null && p.executeT >= 0 && p.executeT <= 1 ? p.executeT : -1);
+      let rx = -0.2 + THREE.MathUtils.clamp(p.pitch || 0, -0.8, 0.8) * 0.6;
+      let ry = 0.06, rz = 0;
+      if (at >= 0) { rx = 0.85 - at * 1.95; ry = 0.25 - at * 0.5; }
+      if (p.reloadT != null && p.reloadT >= 0 && p.reloadT <= 1) { rx = 0.55 + Math.sin(p.reloadT * Math.PI) * 0.3; rz = Math.sin(p.reloadT * Math.PI) * 0.45; }
+      m.handMount.rotation.set(rx, ry, rz);
+    } else {
+      m.handMount.visible = false;
+    }
+  }
+  // Pose offsets for states that have no matching clip (lying / crouch / kneel).
+  const g = m.group;
+  let targetY = 0, targetRX = 0;
+  if (!ch.dead) {
+    if (lying) { targetY = 0.14; targetRX = -1.32; }
+    else if (stance === 'crouch') { targetY = -0.3; targetRX = -0.14; }
+    else if (stance === 'kneel') { targetY = -0.42; targetRX = -0.24; }
+  }
+  g.position.y = THREE.MathUtils.damp(g.position.y, targetY, 12, dt);
+  g.rotation.x = THREE.MathUtils.damp(g.rotation.x, targetRX, 10, dt);
 }
 
 /** Create a humanoid low-poly character. Returns a group of rig references for procedural animation. */
@@ -288,8 +375,29 @@ export function buildCharacter(appearance = {}) {
   add(magProp, BOX, flat('#c7a04a', { roughness: 0.35, metalness: 0.75 }), [0, -0.115, 0], [0.04, 0.02, 0.06]);
   magProp.visible = false; torso.add(magProp);
 
+  // Real rigged GLB character (Quaternius CC0 animated men / women). The procedural body stays hidden as a fallback.
+  let glb = null;
+  if (typeof window !== 'undefined') {
+    const tint = { Skin: L.skinC, Hair: L.hairC, Shirt: L.clothC, Pants: L.pantsC, Socks: L.accentC, Eyes: L.eyeC };
+    for (const rel of pickCharacterModel(L)) {
+      const g = makeModel(rel, { fit: { h: 1.78 * sc }, rot: [0, Math.PI, 0], skinned: true, cloneMats: true, tint });
+      if (!g) continue;
+      g.scale.x *= 1 + (bulk - 1) * 0.12; g.scale.z *= 1 + (bulk - 1) * 0.12;
+      root.add(g);
+      // hide the procedural body meshes but keep the weapon mount + groups (weapon handling still uses them)
+      body.traverse((o) => { if (o.isMesh) o.visible = false; });
+      const clips = getCharacterClips(rel) || {};
+      const mixer = new THREE.AnimationMixer(g);
+      const handMount = new THREE.Group(); handMount.visible = false; root.add(handMount);
+      const palm = g.getObjectByName('Palm.R') || g.getObjectByName('MiddleHand.R') || null;
+      glb = { group: g, mixer, clips, current: null, currentName: '', rel, clipsAll: clips.all || [], handMount, palm, tmpV: new THREE.Vector3() };
+      playClip(glb, 'idle');
+      if (clips.run) { const a = mixer.clipAction(clips.run); a.play(); a.stop(); }
+      break;
+    }
+  }
   const ch = {
-    root, body, hips, torso, head, armR, armL, legR, legL, weaponMount, magProp, look: L, sc, bulk, shoulderW,
+    root, body, hips, torso, head, armR, armL, legR, legL, weaponMount, magProp, look: L, sc, bulk, shoulderW, glb,
     materials: M, flashMats: [M.skin, M.cloth, M.pants], height: 1.78 * sc,
     phase: 0, moveAmt: 0, stance: 'stand', currentWeapon: null, weaponHold: 'melee', weaponWeight: 2, baseHipsY: 0.90 * sc,
     dead: false, deadT: 0, lean: 0, sprint: 0, limpAmt: 0,
@@ -299,10 +407,11 @@ export function buildCharacter(appearance = {}) {
 
 export function setCharacterWeapon(ch, mesh) {
   // mesh built by buildWeaponMesh (not added to a scene yet) or null
-  if (ch.currentWeapon && ch.currentWeapon.parent === ch.weaponMount) ch.weaponMount.remove(ch.currentWeapon);
+  const wParent = (ch.glb && ch.glb.handMount) ? ch.glb.handMount : ch.weaponMount;
+  if (ch.currentWeapon && (ch.currentWeapon.parent === ch.weaponMount || ch.currentWeapon.parent === (ch.glb && ch.glb.handMount))) ch.currentWeapon.parent.remove(ch.currentWeapon);
   ch.currentWeapon = mesh;
   if (mesh) {
-    ch.weaponMount.add(mesh);
+    wParent.add(mesh);
     ch.weaponHold = mesh.userData.hold || 'melee';
     mesh.visible = !mesh.userData.hide;
   } else { ch.weaponHold = 'melee'; }
@@ -533,6 +642,7 @@ export function animateCharacter(ch, dt, p = {}) {
   // hit flash
   const em = p.hitT > 0 ? 0.45 * Math.min(1, p.hitT * 4) : 0;
   for (const m of ch.flashMats) { if (m.emissive) m.emissive.setRGB(em, em * 0.12, em * 0.1); }
+  updateGlbCharacter(ch, dt, p);
 }
 
 function easeOut(t) { return 1 - (1 - t) * (1 - t); }

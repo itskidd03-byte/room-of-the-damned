@@ -3,6 +3,8 @@ import { MAX_FURNITURE, computeRoomBuffs, FURNITURE } from '../data/furniture.js
 import { getWallTier, getDoorTier, WALL_SIDES, WALL_SIDE_NAMES, FURNITURE_PROD } from '../data/fortification.js';
 import { buildFurnitureMesh, buildContainerMesh, setContainerOpen, buildLampMesh } from './furniture3d.js';
 import { buildPipeRun, buildDuct, buildExitSign, buildSecurityCamera, buildFireExtinguisher, buildTrashPile, buildDebrisPile, buildElectricalBox, buildNoticeBoard, buildBrokenWindow, buildCeilingVent, buildBrokenChair, buildOldMattress, buildWallStain } from './props3d.js';
+import { PROP_MODELS } from '../data/modelRecipes.js';
+import { makeModel, makePart } from './models.js';
 import { standard, flat, decalTexture, signMaterial, shade, getTexture } from './textures.js';
 import { clamp, rand, pick, dist2 } from '../systems/util.js';
 
@@ -240,6 +242,17 @@ export class World {
       const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.16), handleMat); handle.position.set(1.66, 1.15, 0); pivot.add(handle);
       const lockPlate = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.07), flat('#4a4f54', { roughness: 0.4, metalness: 0.8 })); lockPlate.position.set(1.66, 1.15, 0.075); pivot.add(lockPlate);
       const lockLed = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 0.04), flat('#49e07c', { emissive: '#49e07c', emissiveIntensity: 0.7 })); lockLed.position.set(1.66, 1.24, 0.115); pivot.add(lockLed);
+      // Real GLB door leaf fitted into the door frame (procedural panel stays as the broken fallback).
+      let doorModel = null;
+      const doorFiles = PROP_MODELS.door;
+      if (Array.isArray(doorFiles)) {
+        const rel = doorFiles[room.index % doorFiles.length];
+        const inst = makeModel(rel, { fitXYZ: { w: 1.82, h: 2.56, d: 0.09 }, rot: [0, 0, 0], pos: [0.92, 1.3, 0], cloneMats: true, lod: false });
+        if (inst) {
+          doorModel = new THREE.Group(); doorModel.add(inst); pivot.add(doorModel);
+          panel.visible = false; lockLed.position.set(0.9, 1.24, 0.08);
+        }
+      }
       for (const hy of [0.42, 1.3, 2.18]) { const hinge = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.22, 8), steelBar); hinge.position.set(-0.03, hy, 0.03); pivot.add(hinge); }
       // reinforcement bars (shown by tier)
       const plates = [];
@@ -254,7 +267,7 @@ export class World {
       const door = {
         id: 'door_' + room.id, roomId: room.id, inside: di.in, outside: di.out, mid: di.mid, f: di.f, r: di.r, yaw: di.yaw,
         ownerId: null, level: 0, hp: getDoorTier(0).hp, maxHp: getDoorTier(0).hp, opened: false, openTarget: 0, openAmt: 0, broken: false,
-        pivot, mesh: group, panelMat: pmat, plates, emblem, swingSign: dot > 0 ? -1 : 1, baseColor: new THREE.Color('#69482f'), cracks: [],
+        pivot, mesh: group, panel, panelMat: pmat, plates, emblem, swingSign: dot > 0 ? -1 : 1, baseColor: new THREE.Color('#69482f'), cracks: [], model: doorModel,
       };
       group.userData.door = door;
       room.door = door;
@@ -268,6 +281,7 @@ export class World {
   updateDoorVisual(door) {
     const tier = getDoorTier(door.level);
     const lv = door.level;
+    if (door.model) { door.model.visible = !door.broken; if (door.panel) door.panel.visible = !!door.broken; }
     // more reinforcement plates and the emblem appear as the door climbs the material tiers
     door.plates.forEach((p, i) => { p.visible = !door.broken && (lv >= 1) && (i < Math.min(4, 1 + lv)); if (i === 3) p.visible = !door.broken && lv >= 4; });
     door.emblem.visible = !door.broken && lv >= 5;
@@ -1034,6 +1048,15 @@ export class World {
     const propMat = { wood: standard('wood', '#5a452f', { roughness: 0.9 }), metal: standard('metal', '#4e565b', { roughness: 0.6, metalness: 0.45 }), fabric: flat('#4a3f38', { roughness: 0.95 }), red: flat('#7c3a2d', { roughness: 0.7, metalness: 0.3 }) };
     const addProp = (kind, x, z, rot = 0) => {
       const g = new THREE.Group();
+      const rec = PROP_MODELS[kind];
+      if (rec && !Array.isArray(rec)) {
+        const inst = makePart(rec, { lod: true, lodDist: 16 });
+        if (inst) {
+          g.add(inst); g.position.set(x, 0, z); g.rotation.y = rot;
+          if (rec.tilt) g.rotation.z = rec.tilt * 0.16;
+          scene.add(g); this.corridorColliders.push({ x, z, r: kind === 'chair' ? 0.3 : 0.38 }); return;
+        }
+      }
       if (kind === 'barrel') {
         const m = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.3, 0.86, 12), propMat.metal); m.position.y = 0.43; g.add(m);
         for (const y of [0.16, 0.7]) { const r = new THREE.Mesh(new THREE.CylinderGeometry(0.315, 0.315, 0.05, 12), propMat.red); r.position.y = y; g.add(r); }

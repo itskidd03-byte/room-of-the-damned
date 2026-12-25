@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { WEAPONS, RARITY, ATTACHMENTS } from '../data/weapons.js';
 import { flat } from './textures.js';
+import { WEAPON_MODELS, WEAPON_ATTACHMENTS } from '../data/modelRecipes.js';
+import { makeModel, findMaterial } from './models.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 10);
@@ -11,6 +13,60 @@ function add(g, geo, mat, x, y, z, sx = 1, sy = 1, sz = 1, rx = 0, ry = 0, rz = 
   const m = new THREE.Mesh(geo, mat);
   m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.rotation.set(rx, ry, rz);
   m.castShadow = false; g.add(m); return m;
+}
+
+const MODEL_HOLD = { pistol: 0.03, long: 0.05, melee: 0.02 };
+/** Build a real Quaternius GLB weapon (plus real scope / sight / grip / magazine / barrel mods). Returns null when not loaded. */
+function buildModelWeapon(weapon, def, wm, tier, rar) {
+  const L = wm.len || 0.7, grip = wm.grip != null ? wm.grip : 0.28;
+  const g = new THREE.Group();
+  const root = makeModel(wm.m, {
+    fit: { len: L }, rot: [wm.rx || 0, wm.yaw || 0, wm.rz || 0], anchor: 'center',
+    pos: [0, 0, (grip - 0.5) * L], cloneMats: true, lod: false,
+  });
+  if (!root) return null;
+  g.add(root);
+  const muzzleZ = -(1 - grip) * L;
+  if (!def.melee) {
+    const mods = weapon.mods || [];
+    const addAtt = (key) => {
+      const a = WEAPON_ATTACHMENTS[key]; if (!a) return;
+      const atMuzzle = key === 'suppressor' || key === 'heavy_kit';
+      const pz = atMuzzle ? muzzleZ - a.len * 0.45 : (a.z || 0) * L;
+      const inst = makeModel(a.m, {
+        fit: { len: a.len }, rot: [a.rx || 0, a.yaw || 0, 0], anchor: 'center',
+        pos: [0, (a.y || 0) * L, pz], cloneMats: true, lod: false,
+      });
+      if (inst) g.add(inst);
+    };
+    if (mods.includes('scope')) addAtt(def.cat === 'sniper' ? 'scope_big' : 'scope');
+    if (mods.includes('red_dot')) addAtt('red_dot');
+    if (mods.includes('foregrip')) addAtt('foregrip');
+    if (mods.includes('extended_mag')) addAtt('extended_mag');
+    if (mods.includes('suppressor')) addAtt('suppressor');
+    if (mods.includes('heavy_kit')) addAtt('heavy_kit');
+  }
+  // rarity / reinforcement finish: subtle emissive accent tint on real materials
+  const upg = weapon.upgrade || 0;
+  if (tier >= 4 || upg > 0) {
+    root.traverse((o) => {
+      if (!o.isMesh || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of mats) {
+        if (!m || !m.emissive) continue;
+        m.emissive.set(rar.color);
+        m.emissiveIntensity = tier >= 4 ? 0.22 + Math.min(0.2, upg * 0.04) : 0.12;
+      }
+    });
+  }
+  const muzzle = new THREE.Object3D();
+  muzzle.position.set(0, MODEL_HOLD[wm.hold] || 0.04, muzzleZ);
+  g.add(muzzle);
+  g.userData = {
+    muzzle, hold: wm.hold || 'long', hide: false, model: wm.m,
+    uid: weapon.uid + ':' + (weapon.rarity || 1) + ':' + (weapon.mods || []).join(',') + ':' + upg,
+  };
+  return g;
 }
 
 /** Build a low-poly weapon model pointing down -Z. Returns a Group with userData.muzzle and userData.hold. */
@@ -27,6 +83,8 @@ export function buildWeaponMesh(weapon) {
   const brass = flat('#b08b3f', { metalness: 0.85, roughness: 0.3 });
   const glowMat = flat(rar.color, { metalness: 0.2, roughness: 0.4, emissive: rar.color, emissiveIntensity: 0.9 });
   const id = def.id;
+  const wm = WEAPON_MODELS[id];
+  if (wm) { const built = buildModelWeapon(weapon, def, wm, tier, rar); if (built) return built; }
   const muzzle = new THREE.Object3D();
   let hold = 'long';
   let len = 0.7;

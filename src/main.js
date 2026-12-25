@@ -6,6 +6,7 @@ import { Menu } from './ui/menu.js';
 import { loadProfile, saveProfile } from './systems/profile.js';
 import { sound } from './systems/audio.js';
 import { clamp } from './systems/util.js';
+import { preloadModels, modelsReady, modelProgress, modelStats, isModelsReady, makeModel, getTemplate } from './engine/models.js';
 
 const appEl = document.getElementById('app');
 const canvas = document.getElementById('game-canvas');
@@ -26,6 +27,28 @@ canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); });
 
 const profile = loadProfile();
 const game = new Game(renderer, profile);
+// Start streaming the CC0 Quaternius GLB models in the background right away.
+preloadModels();
+
+// Small loading overlay shown only when a match is requested before the models finish loading.
+let modelLoadEl = null;
+function showModelLoading() {
+  if (!modelLoadEl) {
+    modelLoadEl = document.createElement('div');
+    modelLoadEl.id = 'model-loading'; modelLoadEl.className = 'hidden';
+    modelLoadEl.innerHTML = '<div class="ml-box"><div class="ml-label">LOADING MODELS</div><div class="ml-bar"><i></i></div><div class="ml-count"></div></div>';
+    document.getElementById('app').appendChild(modelLoadEl);
+  }
+  modelLoadEl.classList.remove('hidden');
+  const tick = () => {
+    const p = modelProgress();
+    const bar = modelLoadEl.querySelector('i'), cnt = modelLoadEl.querySelector('.ml-count');
+    if (bar) bar.style.width = Math.round((p.loaded / Math.max(1, p.total)) * 100) + '%';
+    if (cnt) cnt.textContent = `${p.loaded} / ${p.total}`;
+  };
+  tick(); clearInterval(modelLoadEl._iv); modelLoadEl._iv = setInterval(tick, 100);
+}
+function hideModelLoading() { if (!modelLoadEl) return; clearInterval(modelLoadEl._iv); modelLoadEl.classList.add('hidden'); }
 let touchOn = false;
 let modalOpen = false;
 let lastHint = null;
@@ -70,19 +93,27 @@ const app = {
     this.lastOpts = { ...o };
     if (hud.isModalOpen()) hud.forceCloseModal();
     modalOpen = false;
-    menu.hide();
     app.applySettings();
-    game.startMatch({ ...o });
-    hud.onMatchStart();
-    lastHint = null;
-    refreshHints();
-    if (!touchOn) setTimeout(() => { if (game.state === 'playing' && !hud.isModalOpen()) requestLock(); }, 40);
+    const token = (this._modelToken = (this._modelToken || 0) + 1);
+    const begin = () => {
+      if (token !== this._modelToken) return; // superseded by a newer request or a quit
+      hideModelLoading();
+      menu.hide();
+      game.startMatch({ ...o });
+      hud.onMatchStart();
+      lastHint = null;
+      refreshHints();
+      if (!touchOn) setTimeout(() => { if (game.state === 'playing' && !hud.isModalOpen()) requestLock(); }, 40);
+    };
+    if (isModelsReady()) begin();
+    else { showModelLoading(); menu.hide(); modelsReady.then(begin); }
   },
   restartMatch() {
     const o = this.lastOpts || { mapId: profile.settings.lastMap, difficulty: profile.settings.difficulty, npcCount: profile.settings.npcCount, speed: profile.settings.speed, bloodHunt: profile.settings.bloodHunt };
     this.startMatch(o);
   },
   quitToMenu(screen = 'home') {
+    this._modelToken = (this._modelToken || 0) + 1; hideModelLoading();
     if (hud.isModalOpen()) hud.forceCloseModal();
     modalOpen = false;
     try { game.abandonMatch(); } catch (e) { /* ignore */ }
@@ -306,4 +337,4 @@ function frame(now) {
 requestAnimationFrame(frame);
 
 // expose a small debug handle for automated smoke checks
-window.__ROTD__ = { game, app, hud, menu, profile, renderer };
+window.__ROTD__ = { game, app, hud, menu, profile, renderer, models: { makeModel, getTemplate, modelStats, modelProgress, isModelsReady, modelsReady } };

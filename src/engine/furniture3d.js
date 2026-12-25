@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { flat, getTexture } from './textures.js';
+import { FURNITURE_MODELS, CONTAINER_MODELS } from '../data/modelRecipes.js';
+import { makePart, findMaterial } from './models.js';
 
 const BOX = new THREE.BoxGeometry(1, 1, 1);
 const CYL = new THREE.CylinderGeometry(0.5, 0.5, 1, 12);
@@ -85,8 +87,52 @@ function buildBenchBase(g, topMat, w = 1.7, d = 0.9, h = 0.86) {
 }
 
 
+/** Build a real-model furniture piece from the Quaternius recipes. Returns null when a model is not ready. */
+function buildModelFurniture(type, level, recipe) {
+  const g = new THREE.Group(); const fx = {};
+  let host = g;
+  if (type === 'trap') { host = new THREE.Group(); g.add(host); fx.base = host; }
+  for (const part of recipe.parts || []) {
+    if ((part.min || 1) > level || level > (part.max || 99)) continue;
+    const inst = makePart(part);
+    if (!inst) return null;
+    host.add(inst);
+  }
+  if (host.children.length === 0) return null;
+  if (recipe.screenMat) { const m = findMaterial(g, recipe.screenMat); if (m) fx.screens = m; }
+  if (recipe.screen && recipe.screen[3] > 0) {
+    const [x, y, z, w, h] = recipe.screen; const sm = MATS.screen.clone();
+    P(g, BOX, sm, [x, y, z], [w, h, 0.02]); fx.screens = sm;
+  }
+  if (recipe.indicator) {
+    const col = recipe.indicatorColor || '#49e07c';
+    const im = flat(col, { emissive: col, emissiveIntensity: 0.9, roughness: 0.35 });
+    P(g, SPH, im, recipe.indicator, [0.09, 0.09, 0.09]); fx.indicator = im;
+  }
+  return { g, fx };
+}
+
+/** Build a real-model loot container. Returns null when a model is not ready. */
+function buildModelContainer(type, recipe) {
+  const g = new THREE.Group();
+  for (const part of recipe.parts || []) { const inst = makePart(part, { lod: true, lodDist: 16 }); if (!inst) return null; g.add(inst); }
+  if (!g.children.length) return null;
+  const glowMat = flat('#49e07c', { emissive: '#49e07c', emissiveIntensity: 0.25, roughness: 0.4 });
+  g.updateMatrixWorld(true);
+  const bb = new THREE.Box3().setFromObject(g);
+  const gx = THREE.MathUtils.clamp(bb.max.x * 0.55, 0.12, 0.6), gy = bb.max.y * 0.55, gz = bb.min.z - 0.015;
+  P(g, SPH, glowMat, [gx, gy, gz], [0.07, 0.07, 0.07]);
+  g.userData = { type, openers: [], opened: false, glowMat };
+  return g;
+}
+
 /** Build a piece of room furniture. Local origin sits on the floor in the middle of its slot. Front faces -Z. */
 export function buildFurnitureMesh(type, level = 1, item = null) {
+  const modelRecipe = FURNITURE_MODELS[type];
+  if (modelRecipe) {
+    const built = buildModelFurniture(type, level, modelRecipe);
+    if (built) { built.g.userData = { ...built.fx, type, level }; return built.g; }
+  }
   const g = new THREE.Group();
   const fx = {};
   switch (type) {
@@ -628,6 +674,8 @@ export function buildFurnitureMesh(type, level = 1, item = null) {
 
 /** Loot containers. Returns a Group; userData.doors/lid can be animated open. */
 export function buildContainerMesh(type) {
+  const modelRecipe = CONTAINER_MODELS[type];
+  if (modelRecipe) { const built = buildModelContainer(type, modelRecipe); if (built) return built; }
   const g = new THREE.Group();
   const fx = { type };
   const openers = [];
@@ -725,6 +773,7 @@ export function setContainerOpen(group, open) {
     if (o.axis === 'y') o.obj.rotation.y = open ? o.angle : 0;
     else o.obj.rotation.x = open ? o.angle : 0;
   }
+  if (ud.glowMat) ud.glowMat.emissiveIntensity = open ? 1.15 : 0.25;
 }
 
 /** Ceiling/wall lamp fixture. Returns { group, bulbMat }. */

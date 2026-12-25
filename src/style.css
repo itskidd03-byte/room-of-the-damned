@@ -1073,3 +1073,11 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
   #app.touch #placement-bar { bottom: calc(10px + var(--safe-b)); width: min(560px, 60vw); }
 }
 
+
+/* Model preload overlay */
+#model-loading { position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center; background: rgba(6, 9, 12, 0.78); pointer-events: none; }
+#model-loading.hidden { display: none; }
+#model-loading .ml-box { min-width: 220px; padding: 16px 20px; border: 1px solid rgba(216, 178, 94, 0.45); background: rgba(13, 17, 20, 0.92); color: #e8e2d4; text-align: center; font-family: inherit; letter-spacing: 0.12em; font-size: 12px; }
+#model-loading .ml-bar { height: 6px; margin: 10px 0 6px; background: rgba(255, 255, 255, 0.12); overflow: hidden; }
+#model-loading .ml-bar i { display: block; height: 100%; width: 0%; background: #d8b25e; transition: width 0.12s linear; }
+#model-loading .ml-count { opacity: 0.7; letter-spacing: 0.06em; }
