@@ -171,7 +171,7 @@ export class HUD {
         e.preventDefault(); e.stopPropagation(); if (this.modal || g.state !== 'playing') return;
         btn.classList.add('down'); const inp = g.input;
         if (k === 'fire') { inp.fireHeld = true; inp.firePressed = true; }
-        else if (k === 'aim') inp.aimHeld = true;
+        else if (k === 'aim') { inp.aimHeld = !inp.aimHeld; btn.classList.toggle('on', inp.aimHeld); btn.setAttribute('aria-pressed', inp.aimHeld ? 'true' : 'false'); }
         else if (k === 'sprint') inp.sprintHeld = true;
         else if (k === 'crouch') inp.stancePressed = true;
         else if (k === 'reload') inp.reloadPressed = true;
@@ -184,7 +184,7 @@ export class HUD {
       };
       const up = (e) => {
         btn.classList.remove('down'); const inp = g.input;
-        if (k === 'fire') inp.fireHeld = false; else if (k === 'aim') inp.aimHeld = false; else if (k === 'sprint') inp.sprintHeld = false;
+        if (k === 'fire') inp.fireHeld = false; else if (k === 'sprint') inp.sprintHeld = false;
         else if (k === 'peekleft') inp.leanLeft = false; else if (k === 'peekright') inp.leanRight = false;
       };
       btn.addEventListener('pointerdown', down); btn.addEventListener('pointerup', up);
@@ -1184,7 +1184,11 @@ export class HUD {
     this.txt('phase-name', `PHASE ${g.phase} · ${(pd?.name || 'FINAL').toUpperCase()}`);
     this.txt('phase-timer', fmtTime(now));
     this.txt('alive-count', `${living} ALIVE`);
-    const showFps = !!this.profile.settings.showFps; this.el('hud-fps')?.classList.toggle('hidden', !showFps); if (showFps) this.txt('hud-fps', `${Math.round(this._fps)} FPS`);
+    const showPerf = this.profile.settings.showPerf !== false;
+    const fpsEl = this.el('hud-fps'); if (fpsEl) fpsEl.classList.toggle('hidden', !showPerf);
+    if (showPerf) { const ms = (this.app && this.app.perf && this.app.perf.bootMs) || 0; this.txt('hud-fps', ms > 0 ? `${Math.round(this._fps)} FPS · LOAD ${(ms / 1000).toFixed(1)}s` : `${Math.round(this._fps)} FPS`); }
+    if (!this._aimBtn) this._aimBtn = document.querySelector('[data-touch="aim"]');
+    if (this._aimBtn) { const on = !!g.input.aimHeld; this._aimBtn.classList.toggle('on', on); this._aimBtn.setAttribute('aria-pressed', on ? 'true' : 'false'); }
 
     // --- weapon card
     const w = p.weapons[p.activeSlot];

@@ -101,7 +101,7 @@ export class Menu {
     const setEl = e.target.closest('[data-set]');
     if (setEl) {
       const k = setEl.dataset.set, v = setEl.dataset.val;
-      this.profile.settings[k] = v; saveProfile(this.profile); this.app.applySettings?.(); sound.play('ui'); this.render(); return;
+      this.profile.settings[k] = v; saveProfile(this.profile); this.app.applySettings?.(); if (k === 'orientation') this.app.setOrientation?.(v); sound.play('ui'); this.render(); return;
     }
     const el = e.target.closest('[data-act]');
     if (!el) return;
@@ -131,7 +131,7 @@ export class Menu {
       case 'start': this._persistSetup(); sound.init(); sound.play('ui'); this.app.startMatch({ ...this.setup }); break;
       case 'char-random': this._randomChar(); break;
       case 'sound': this.profile.settings.muted = !this.profile.settings.muted; saveProfile(this.profile); this.app.applySettings?.(); sound.play('ui'); this.render(); break;
-      case 'fps': this.profile.settings.showFps = !this.profile.settings.showFps; saveProfile(this.profile); this.app.applySettings?.(); this.render(); break;
+      case 'fps': case 'perf': this.profile.settings.showPerf = this.profile.settings.showPerf === false; saveProfile(this.profile); this.app.applySettings?.(); this.render(); break;
       case 'fullscreen': this._toggleFullscreen(); break;
       case 'update': this._checkForUpdate(); break;
       case 'reset': {
@@ -165,7 +165,14 @@ export class Menu {
   }
 
   async _toggleFullscreen() {
-    try { if (document.fullscreenElement) await document.exitFullscreen(); else await document.documentElement.requestFullscreen(); } catch (e) { /* ignore */ }
+    try { if (document.fullscreenElement) await document.exitFullscreen(); else { await document.documentElement.requestFullscreen(); this.app.applySettings?.(); } } catch (e) { /* ignore */ }
+  }
+
+  // Perf readouts: page load time (models ready) and last match build time.
+  _loadText(ms) { return ms > 0 ? `${(ms / 1000).toFixed(1)}s` : '—'; }
+  refreshPerf() {
+    if (!this.isActive() || (this.screen !== 'home' && this.screen !== 'settings')) return;
+    const st = this.root.scrollTop; this.render(); this.root.scrollTop = st;
   }
 
   _pickChar(field, value, chipEl) {
@@ -225,7 +232,7 @@ export class Menu {
     return `<div class="menu-screen home-screen">
       <div class="home-bg"><div class="hb-fog"></div><div class="hb-hall"></div><div class="hb-door"></div><div class="hb-vignette"></div></div>
       <div class="home-wrap">
-        <div class="home-top"><span class="home-stamp">SURVIVAL · ONE LIFE · NO RESPAWNS</span><span class="home-stamp alt">v1.0 · LOCAL PROFILE SAVED</span></div>
+        <div class="home-top"><span class="home-stamp">SURVIVAL · ONE LIFE · NO RESPAWNS</span><span class="home-stamp alt">v1.0 · LOCAL PROFILE SAVED${this.app.perf && this.app.perf.bootMs ? ` · LOAD ${this._loadText(this.app.perf.bootMs)}` : ''}</span></div>
         <div class="home-title">
           <span class="ht-kicker">ROOM OF THE</span>
           <h1>DAMNED</h1>
@@ -558,11 +565,21 @@ export class Menu {
             <div><b>Update game</b><small data-update-note>${this._updateNote()}</small></div>
             <button class="btn btn-primary" data-act="update" ${(this._update && (this._update.state === 'checking' || this._update.state === 'found')) ? 'disabled' : ''}>${this._updateLabel()}</button>
           </div>
+          <small class="hint-p">Page load (all models ready): <b>${this._loadText(this.app.perf?.bootMs)}</b> · Last match build: <b>${this.app.perf?.matchMs ? `${Math.round(this.app.perf.matchMs)} ms` : '—'}</b></small>
         </section>
         <section class="g-card">
           <h3 class="sec-title">GRAPHICS QUALITY <small>applies to your next match</small></h3>
           <div class="opt-row three">${qbtn('battery', 'BATTERY', 'Minimum GPU load: 75% resolution, no shadows. Best for long sessions on phones.')}${qbtn('performance', 'PERFORMANCE', 'Fast and flat: 1× resolution, no shadows. Targets 60 FPS on weak devices.')}${qbtn('low', 'LOW', 'Low resolution, no shadows, fewer lights.')}${qbtn('medium', 'MEDIUM', 'Balanced. 1.35× pixel ratio, shadows off.')}${qbtn('high', 'HIGH', 'Cinematic shadows, flashlight shadows and sharp resolution.')}${qbtn('enhanced', 'ENHANCED', 'Maximum visual quality: full shadows and highest pixel ratio for capable devices.')}</div>
           <small class="hint-p">Presets scale pixel ratio, shadow maps and dynamic light cost. Performance and Battery modes are designed for Android phones.</small>
+        </section>
+        <section class="g-card">
+          <h3 class="sec-title">SCREEN ORIENTATION <small>Android: lock inside fullscreen</small></h3>
+          <div class="opt-row three">
+            <button class="opt ${!s.orientation || s.orientation === 'auto' ? 'on' : ''}" data-set="orientation" data-val="auto"><b>AUTO</b><small>Follow the phone rotation.</small></button>
+            <button class="opt ${s.orientation === 'portrait' ? 'on' : ''}" data-set="orientation" data-val="portrait"><b>PORTRAIT</b><small>Lock the game upright. Turns on fullscreen on Android Chrome.</small></button>
+            <button class="opt ${s.orientation === 'landscape' ? 'on' : ''}" data-set="orientation" data-val="landscape"><b>LANDSCAPE</b><small>Lock the game sideways. Turns on fullscreen on Android Chrome.</small></button>
+          </div>
+          <small class="hint-p">The lock needs fullscreen on Android Chrome. If the browser cannot lock, the game follows the phone rotation.</small>
         </section>
         <section class="g-card">
           <h3 class="sec-title">CONTROLS</h3>
@@ -575,7 +592,7 @@ export class Menu {
           <h3 class="sec-title">AUDIO & DISPLAY</h3>
           <div class="opt-row three">
             <button class="opt ${!s.muted ? 'on' : ''}" data-act="sound"><b>SOUND: ${s.muted ? 'MUTED' : 'ON'}</b><small>Procedural gunshots, footsteps, doors, alarms and ambient dread. Click to ${s.muted ? 'unmute' : 'mute'}.</small></button>
-            <button class="opt ${s.showFps ? 'on' : ''}" data-act="fps"><b>FPS COUNTER: ${s.showFps ? 'ON' : 'OFF'}</b><small>Small frame-rate readout next to the phase timer.</small></button>
+            <button class="opt ${s.showPerf !== false ? 'on' : ''}" data-act="perf"><b>FPS + LOAD COUNTER: ${s.showPerf !== false ? 'ON' : 'OFF'}</b><small>Shows live FPS and page load time at the top of the match screen, and load time on the home screen.</small></button>
             <button class="opt" data-act="fullscreen"><b>FULLSCREEN</b><small>Toggle browser fullscreen for a cleaner view. Recommended on Android.</small></button>
           </div>
         </section>

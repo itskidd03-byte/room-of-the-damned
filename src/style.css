@@ -240,7 +240,8 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 #app.touch .hud-tags span { font-size: 7.5px; padding: 1px 4px; }
 #app.touch #hud-top-center { top: calc(6px + var(--safe-t)); }
 #app.touch #phase-pill, #app.touch #alive-pill { font-size: 8.5px; padding: 4px 7px; letter-spacing: 0.06em; }
-#app.touch #hud-fps { display: none; }
+#app.touch #hud-fps { display: inline-flex; font-size: 8px; padding: 3px 6px; letter-spacing: 0.04em; }
+#app.touch #hud-fps.hidden { display: none; }
 #app.touch #hud-top-right { top: calc(6px + var(--safe-r)); right: calc(6px + var(--safe-r)); width: 138px; gap: 5px; }
 #app.touch #minimap-wrap { width: 138px; padding: 2px; }
 #app.touch #minimap { width: 132px; height: 98px; }
@@ -1089,3 +1090,7 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 .update-row .btn[disabled] { opacity: 0.65; cursor: default; }
 .sec-title .ver-code { font-family: ui-monospace, Consolas, monospace; font-size: 9.5px; letter-spacing: 0.02em; color: #b9c8d0; font-weight: 600; word-break: break-all; }
 @media (max-width: 520px) { .update-row .btn { width: 100%; } }
+
+/* Touch AIM toggle: stays lit while aim is on */
+.tbtn.on { background: radial-gradient(circle at 50% 35%, rgba(126, 214, 236, 0.92), rgba(22, 78, 98, 0.94)); border-color: #c4f3ff; color: #fff; box-shadow: 0 0 0 2px rgba(127, 224, 205, 0.45), 0 5px 16px -4px #000, inset 0 1px 0 rgba(255, 255, 255, 0.25); }
+.tbtn.on:active { transform: scale(0.96); }

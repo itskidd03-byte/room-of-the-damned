@@ -65,8 +65,26 @@ function detectTouch() {
   } catch (e) { return 'ontouchstart' in window; }
 }
 
+// Screen orientation: 'auto' follows the phone. 'portrait' / 'landscape' lock the page.
+// Android Chrome only allows the lock inside fullscreen, so a tap in Settings turns fullscreen on.
+function applyOrientation(pref, gesture) {
+  const mode = pref === 'portrait' || pref === 'landscape' ? pref : '';
+  let so = null;
+  try { so = (typeof screen !== 'undefined' && screen.orientation) || null; } catch (e) { so = null; }
+  if (!so) return;
+  try {
+    if (!mode) { if (typeof so.unlock === 'function') so.unlock(); return; }
+    if (typeof so.lock !== 'function') return;
+    const lockNow = () => { try { const r = so.lock(mode); if (r && r.catch) r.catch(() => {}); } catch (e) { /* ignore */ } };
+    if (!gesture || !touchOn || document.fullscreenElement) { lockNow(); return; }
+    if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().then(lockNow).catch(lockNow);
+    else lockNow();
+  } catch (e) { /* ignore */ }
+}
+
 const app = {
   profile, renderer, game, hud: null, menu: null, isTouch: false, lastOpts: null,
+  perf: { bootMs: 0, matchMs: 0 },
   startMatch(opts = {}) {
     sound.init(); sound.resume?.();
     const legacy = { recruit: 'easy', survivor: 'normal', nightmare: 'veteran' };
@@ -99,7 +117,9 @@ const app = {
       if (token !== this._modelToken) return; // superseded by a newer request or a quit
       hideModelLoading();
       menu.hide();
+      const tMatch = performance.now();
       game.startMatch({ ...o });
+      app.perf.matchMs = Math.round(performance.now() - tMatch);
       hud.onMatchStart();
       lastHint = null;
       refreshHints();
@@ -132,6 +152,7 @@ const app = {
     if (game.state === 'playing' && !touchOn) requestLock();
     refreshHints();
   },
+  setOrientation(pref) { touchOn = detectTouch(); this.isTouch = touchOn; applyOrientation(pref, true); },
   onSkillsChanged() { saveProfile(profile); },
   onProfileReset() {
     try { game.onSkillsChanged(); } catch (e) { /* ignore */ }
@@ -152,6 +173,7 @@ const app = {
     renderer.shadowMap.enabled = shadows;
     game.quality = q === 'medium' ? 'medium' : q === 'low' || q === 'performance' || q === 'battery' ? 'low' : 'high';
     sound.setMuted(!!profile.settings.muted);
+    applyOrientation(profile.settings.orientation, false);
     if (game.camera && game.scene) { game.camera.aspect = Math.max(0.1, window.innerWidth / Math.max(1, window.innerHeight)); game.camera.updateProjectionMatrix(); }
     return touchOn;
   },
@@ -315,6 +337,7 @@ window.addEventListener('resize', () => {
 app.applySettings();
 menu.show('home');
 hud.show(false);
+modelsReady.then(() => { app.perf.bootMs = Math.round(performance.now()); menu.refreshPerf?.(); }).catch(() => {});
 
 let last = performance.now();
 function frame(now) {

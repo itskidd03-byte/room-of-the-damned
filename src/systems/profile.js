@@ -11,7 +11,7 @@ export function defaultProfile() {
     skills: defaultSkills(),
     settings: {
       quality: 'high', sensitivity: 0.0023, muted: false, bloodHunt: true,
-      difficulty: 'normal', speed: 'normal', lastMap: 'apartment', touch: 'auto', showFps: false,
+      difficulty: 'normal', speed: 'normal', lastMap: 'apartment', touch: 'auto', orientation: 'auto', showPerf: true,
       mapSize: 'medium', roomSize: 'standard', resourceDensity: 1, trapDensity: 1, mix: { easy: 0.35, normal: 0.4, veteran: 0.25 },
     },
     stats: { matches: 0, wins: 0, kills: 0, bestTime: 0, totalSurvival: 0, itemsCrafted: 0, furnitureBuilt: 0, upgrades: 0, doorBreaches: 0, roomsRaided: 0, xp: 0, bestKills: 0 },
