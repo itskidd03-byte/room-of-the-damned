@@ -182,8 +182,15 @@ Object.assign(FURNITURE, {
   ammo_bench: mk('Ammunition Bench', '🧨', 'bench', 'Crafts ammunition, casings and components. Needs 1 power for rifle and shotgun loads.', 'Open the Ammunition Bench.', { gash: 55, gold: 15, electric: 4, mats: { scrap: 4 } }, { yieldMult: 1 }, { power: 1, bench: true, radius: 0.9 }),
   recycling_bench: mk('Recycling Bench', '♻', 'bench', 'Converts scrap and broken equipment into useful materials and iron.', 'Open the Recycling Bench.', { gash: 40, gold: 10, mats: { scrap: 4 } }, { yieldMult: 1 }, { bench: true, radius: 0.9 }),
   furniture_workshop: mk('Furniture Workshop', '🪚', 'bench', 'Crafts furniture kits and framing. Each level lowers all furniture build costs.', 'Open the Furniture Workshop.', { gash: 50, gold: 12, mats: { scrap: 5 } }, { yieldMult: 1, buildDiscount: 0.08 }, { bench: true, radius: 0.9 }),
-  construction_desk: mk('Construction Planning Desk', '📐', 'bench', 'Required to upgrade walls and doors. Each level lowers wall and door upgrade costs and furniture build costs.', 'Open the Construction Planning Desk.', { gash: 45, gold: 15, electric: 2, mats: { scrap: 4 } }, { yieldMult: 1, buildDiscount: 0.05, wallDiscount: 0.05 }, { bench: true, radius: 0.9 }),
+  construction_desk: mk('Construction Planning Desk', '📐', 'bench', 'Lowers wall, door and furniture build costs. Each level gives a bigger discount.', 'Open the Construction Planning Desk.', { gash: 45, gold: 15, electric: 2, mats: { scrap: 4 } }, { yieldMult: 1, buildDiscount: 0.05, wallDiscount: 0.05 }, { bench: true, radius: 0.9 }),
 });
+
+// Stations (workshop benches) are manual workstations: they do not draw power and always work.
+for (const f of Object.values(FURNITURE)) {
+  if (!f.bench) continue;
+  f.power = 0;
+  if (typeof f.desc === 'string') f.desc = f.desc.replace(/\s*Needs \d+ power\.?/ig, '').trim();
+}
 
 // ============================================================ DOORS
 export { DOOR_TIERS, FURNITURE_PROD };

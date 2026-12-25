@@ -895,28 +895,43 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 .res-pill.research { border-color: #7b6ad6; color: #d9d0ff; background: rgba(70, 58, 120, 0.42); }
 /* ---- TapNet idle terminal (Ops Computer) ---- */
 .computer-modal .idle-res { margin-bottom: 10px; }
-.idle-grid { display: grid; grid-template-columns: 1.05fr 1fr; gap: 14px; align-items: start; }
-.idle-screen { position: relative; display: flex; flex-direction: column; gap: 10px; padding: 16px; background: linear-gradient(180deg, #08130f, #060c0a); border: 1px solid #1f4a3b; border-radius: 5px; box-shadow: inset 0 0 26px rgba(60, 216, 160, 0.12); overflow: hidden; }
-.idle-read { display: flex; flex-direction: column; gap: 2px; }
-.idle-read span { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: #5fa98d; }
-.idle-read b { font-size: 13px; color: #d9fff0; letter-spacing: 0.02em; }
-.idle-tap-btn { margin: 6px 0 2px; padding: 20px 12px; width: 100%; font-size: 16px; font-weight: 900; letter-spacing: 0.12em; color: #06120c; background: linear-gradient(180deg, #7ff0b4, #2fbf7d); border: 1px solid #a8ffd2; border-radius: 5px; cursor: pointer; box-shadow: 0 8px 22px -10px rgba(70, 230, 160, 0.7); user-select: none; touch-action: manipulation; }
-.idle-tap-btn:active { transform: translateY(1px) scale(0.985); }
-.idle-tap-btn:disabled { filter: grayscale(0.8); opacity: 0.55; cursor: not-allowed; }
-.idle-float { min-height: 22px; text-align: center; font-size: 13px; font-weight: 800; color: #9dffd0; opacity: 0; }
+.idle-grid { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); gap: 14px; align-items: start; }
+.idle-stage { display: flex; flex-direction: column; gap: 8px; }
+.idle-tap-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; width: 100%; padding: 24px 12px; color: #06120c; background: linear-gradient(180deg, #7ff0b4, #2fbf7d); border: 1px solid #a8ffd2; border-radius: 8px; cursor: pointer; box-shadow: 0 10px 26px -12px rgba(70, 230, 160, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.4); touch-action: manipulation; user-select: none; transition: transform 0.05s ease, filter 0.1s ease; }
+.idle-tap-btn:active { transform: translateY(1px) scale(0.985); filter: brightness(1.06); }
+.idle-tap-btn:disabled { filter: grayscale(0.85); opacity: 0.5; cursor: not-allowed; box-shadow: none; }
+.idle-tap-title { font-size: 19px; font-weight: 900; letter-spacing: 0.14em; }
+.idle-tap-sub { font-size: 11.5px; font-weight: 800; color: #0d3b28; letter-spacing: 0.02em; }
+.idle-float { min-height: 18px; text-align: center; font-size: 13px; font-weight: 800; color: #9dffd0; opacity: 0; }
 .idle-float.pop { animation: idleFloat 0.55s ease-out; }
 @keyframes idleFloat { 0% { opacity: 1; transform: translateY(8px) scale(0.94); } 100% { opacity: 0; transform: translateY(-14px) scale(1.04); } }
+.idle-read { display: flex; flex-direction: column; gap: 2px; padding: 8px 10px; background: #0a1418; border: 1px solid #1f3a3f; border-radius: 5px; }
+.idle-read span { font-size: 10px; font-weight: 800; letter-spacing: 0.1em; color: #5fa98d; }
+.idle-read b { font-size: 12px; color: #d9fff0; letter-spacing: 0.02em; }
 .idle-stats { font-size: 10px; letter-spacing: 0.08em; color: #7fb5a2; text-align: center; }
 .idle-stats b { color: #e9fff5; }
-.idle-side { display: flex; flex-direction: column; gap: 8px; }
-.idle-up { padding: 10px 12px; background: #0e171c; border: 1px solid #263a44; border-radius: 4px; display: flex; flex-direction: column; gap: 5px; }
-.idle-up.cant { opacity: 0.72; }
+.idle-side { display: flex; flex-direction: column; gap: 7px; }
+.idle-side .sec-title { margin-top: 0; }
+.idle-up { padding: 9px 11px; background: #0e171c; border: 1px solid #263a44; border-radius: 6px; display: flex; flex-direction: column; gap: 6px; }
+.idle-up.cant { opacity: 0.68; }
 .idle-up-head { display: flex; align-items: center; gap: 7px; }
+.idle-up-ico { font-size: 15px; }
 .idle-up-head b { flex: 1; font-size: 12px; color: #e6f1f4; letter-spacing: 0.04em; }
 .idle-up-head em { font-style: normal; font-size: 10px; font-weight: 800; color: #7fe0a0; }
-.idle-up p { margin: 0; font-size: 11px; color: #9bb0ba; line-height: 1.35; }
-.idle-up .btn { white-space: normal; }
-@media (max-width: 760px) { .idle-grid { grid-template-columns: 1fr; } }
+.idle-up p { margin: 0; font-size: 10.5px; color: #9bb0ba; line-height: 1.35; }
+.idle-buy-btn { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; padding: 6px 9px; white-space: normal; }
+.idle-buy-btn:disabled { background: #18272e; border-color: #2a3d47; color: #8fa8b1; opacity: 1; }
+.idle-buy-btn:disabled .idle-chip { opacity: 0.7; }
+.idle-buy-lbl { font-size: 10.5px; font-weight: 800; letter-spacing: 0.08em; }
+.idle-cost { display: flex; flex-wrap: wrap; gap: 4px; justify-content: flex-end; }
+.idle-chip { font-size: 9.5px; font-weight: 800; padding: 1px 5px; border-radius: 3px; background: rgba(0, 0, 0, 0.28); border: 1px solid rgba(255, 255, 255, 0.18); color: #f2f7f4; }
+.idle-chip.gash { color: #7fd6ff; }
+.idle-chip.gold { color: #ffd76a; }
+.idle-chip.electric { color: #8ff0ff; }
+.idle-chip.cash { color: #9dffb5; }
+.idle-hint { margin: 10px 0 0; font-size: 11px; color: #8fb5a8; line-height: 1.45; }
+.idle-hint.warn { color: #ffb37a; }
+@media (max-width: 760px) { .idle-grid { grid-template-columns: 1fr; } .idle-tap-btn { padding: 18px 10px; } }
 .mat-strip { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .mat-pill { font-size: 10px; letter-spacing: 0.03em; padding: 3px 7px; border: 1px solid #56616b; border-radius: 4px; background: rgba(30, 38, 46, 0.6); color: #c8d2da; white-space: nowrap; }
 .mat-pill b { color: #fff; }

@@ -303,6 +303,7 @@ export class HUD {
           setT('res-gash', p.resources.gash); setT('res-gold', p.resources.gold); setT('res-electric', p.resources.electric); setT('res-cash', p.resources.cash);
           const idle = g.ensureIdle(); setT('idle-taps', idle.taps); setT('idle-earned', Math.floor(idle.earned || 0));
           const fl = this.modalRoot.querySelector('#idle-float'); if (fl) { fl.textContent = `+${r.gain.gash} ◆  +${r.gain.gold} ●  +${r.gain.electric} ⚡  +$${r.gain.cash}`; fl.classList.remove('pop'); void fl.offsetWidth; fl.classList.add('pop'); }
+          this.updateIdleModal();
           sound.play('pickup', { volume: 0.22 });
         } else if (r && r.msg) this.toast(r.msg, 'warn');
         break;
@@ -662,7 +663,7 @@ export class HUD {
     const powerCard = `<div class="side-card">
       <div class="side-card-head"><span>⚡ POWER GRID</span><span class="tag ${used > cap ? 'bad' : buffs.genOn ? 'good' : 'off'}">${used} / ${cap} USED</span></div>
       <div class="bar power"><i style="width:${cap ? clamp(used / cap * 100, 0, 100) : 0}%"></i></div>
-      <div class="door-meta"><span>${left} power free</span><span>Priority: defences → benches → research</span></div>
+      <div class="door-meta"><span>${left} power free</span><span>Priority: defences → computers → production</span></div>
       <p class="power-text ${buffs.generatorSabotaged ? 'bad' : buffs.genOn ? '' : 'dim'}">${genText}</p>
       <div class="prod-line"><span>HEAT / NOISE <b>${heat}</b></span><span>GENERATION <b>+${(buffs.genRate || 0).toFixed(2)} ELECTRIC/s · +${((buffs.genRate || 0) * 0.5).toFixed(2)} SCRAP/s</b></span></div>
       <small class="hint-p">High-output machines make your base hot: more heat means louder generator noise and more raiders investigating. Overloaded grids shut down lower-priority stations.</small>
@@ -708,11 +709,12 @@ export class HUD {
     const g = this.game, p = g.player; if (!p) return '';
     const idle = g.ensureIdle(); const comp = g.poweredComputer(); const online = !!comp; const rates = g.idleRatesFor();
     const lvl = comp?.level || 1; const res = p.resources; const f2 = v => Number(v || 0).toFixed(2);
+    const costChips = (cost) => [['gash', '◆'], ['gold', '●'], ['electric', '⚡'], ['cash', '$']].filter(([k]) => cost && cost[k]).map(([k, s]) => `<span class="idle-chip ${k}">${s} ${cost[k]}</span>`).join('');
     const upCards = IDLE_KEYS.map(k => {
-      const u = IDLE_UPGRADES[k], lv = idle[k] || 0, cost = idleUpgradeCost(k, lv), afford = g.canPay(cost);
-      return `<div class="idle-up ${afford ? '' : 'cant'}"><div class="idle-up-head"><span>${u.icon}</span><b>${u.name}</b><em>LV ${lv}</em></div><p>${u.desc}</p><button class="btn btn-primary btn-sm" data-action="idle-buy" data-key="${k}" ${(afford && online) ? '' : 'disabled'}>UPGRADE · ${fullCostText(cost)}</button></div>`;
+      const u = IDLE_UPGRADES[k], lv = idle[k] || 0, cost = idleUpgradeCost(k, lv), ok = online && g.canPay(cost);
+      return `<div class="idle-up ${ok ? '' : 'cant'}" data-up="${k}"><div class="idle-up-head"><span class="idle-up-ico">${u.icon}</span><b>${u.name}</b><em>LV ${lv}</em></div><p>${u.desc}</p><button class="btn btn-primary btn-sm idle-buy-btn" data-action="idle-buy" data-key="${k}" ${ok ? '' : 'disabled'}><span class="idle-buy-lbl">UPGRADE</span><span class="idle-cost">${costChips(cost)}</span></button></div>`;
     }).join('');
-    return this._card('modal-lg computer-modal', `TAPNET TERMINAL · OPS COMPUTER MK ${lvl} · ${online ? 'ONLINE' : 'NO POWER'}`, 'IDLE HACKER', `
+    return this._card('modal-lg computer-modal', `TAPNET · OPS COMPUTER MK ${lvl} · ${online ? 'ONLINE' : 'NO POWER'}`, 'IDLE TERMINAL', `
       <div class="idle-game">
         <div class="res-strip idle-res">
           <span class="res-pill gash">◆ <b id="idle-gash">${res.gash || 0}</b> GASH</span>
@@ -722,20 +724,20 @@ export class HUD {
         </div>
         <div class="idle-grid">
           <div class="idle-stage">
-            <div class="idle-screen">
-              <div class="idle-read"><span>TAP PAYOUT</span><b>+${rates.tap.gash} ◆ · +${rates.tap.gold} ● · +${rates.tap.electric} ⚡ · +$${rates.tap.cash}</b></div>
-              <div class="idle-read"><span>IDLE INCOME</span><b>${f2(rates.idle.gash)} ◆ · ${f2(rates.idle.gold)} ● · ${f2(rates.idle.electric)} ⚡ · $${f2(rates.idle.cash)} / s</b></div>
-              <button class="idle-tap-btn" data-action="idle-tap" ${online ? '' : 'disabled'}>TAP TO RUN PROCESS</button>
-              <div class="idle-float" id="idle-float"></div>
-              <div class="idle-stats">TAPS <b id="idle-taps">${idle.taps || 0}</b> · TOTAL EARNED <b id="idle-earned">${Math.floor(idle.earned || 0)}</b></div>
-            </div>
-            ${online ? '<p class="hint-p">Every tap pays GASH, GOLD, ELECTRIC and CASH. Idle income runs every second while the computer has power — with this window open or closed. Upgrades have no level cap and are saved to your profile.</p>' : '<p class="hint-p warn">The Ops Computer needs 2 power. Build a Generator, switch it on and keep it running to go online.</p>'}
+            <button class="idle-tap-btn" data-action="idle-tap" ${online ? '' : 'disabled'}>
+              <span class="idle-tap-title">TAP TO EARN</span>
+              <span class="idle-tap-sub">+${rates.tap.gash} ◆ · +${rates.tap.gold} ● · +${rates.tap.electric} ⚡ · +$${rates.tap.cash}</span>
+            </button>
+            <div class="idle-float" id="idle-float"></div>
+            <div class="idle-read"><span>IDLE INCOME / SEC</span><b>${f2(rates.idle.gash)} ◆ · ${f2(rates.idle.gold)} ● · ${f2(rates.idle.electric)} ⚡ · $${f2(rates.idle.cash)}</b></div>
+            <div class="idle-stats">TAPS <b id="idle-taps">${idle.taps || 0}</b> · TOTAL EARNED <b id="idle-earned">${Math.floor(idle.earned || 0)}</b></div>
           </div>
           <div class="idle-side">
-            <h3 class="sec-title">UPGRADES <small>permanent · saved to your profile</small></h3>
+            <h3 class="sec-title">UPGRADES <small>tap to buy · no level cap</small></h3>
             ${upCards}
           </div>
         </div>
+        <p class="idle-hint ${online ? '' : 'warn'}">${online ? 'Tap the pad to earn all four currencies. Idle income runs every second while the computer has power, open or closed. Upgrade buttons turn on as soon as you can afford them.' : 'The Ops Computer needs 2 power. Build a Generator and switch it on to go online.'}</p>
       </div>`);
   }
 
@@ -751,6 +753,7 @@ export class HUD {
       const k = btn.dataset.key; if (!IDLE_UPGRADES[k]) return;
       const afford = online && g.canPay(idleUpgradeCost(k, idle[k] || 0));
       if (btn.disabled !== !afford) btn.disabled = !afford;
+      const card = btn.closest('.idle-up'); if (card) card.classList.toggle('cant', !afford);
     });
   }
 
@@ -798,7 +801,7 @@ export class HUD {
     }).join('');
 
     return `<div class="fortify-wrap">
-      <p class="hint-p">Each wall section (N/E/S/W) and the door has its own material tier, health, damage state and 3D look. Stand near a wall or your door and press E to open that section. Upgrading needs a <b>Construction Planning Desk</b>; Concrete, Iron, Steel and Titanium tiers need Research first. Every upgrade doubles HP and cost, and works beyond Titanium as MK II, MK III…</p>
+      <p class="hint-p">Each wall section (N/E/S/W) and the door has its own material tier, health, damage state and 3D look. Stand near a wall or your door and press E to open that section. Upgrading only needs the listed resources — any tier, up to MK II, MK III and beyond.</p>
       <div class="fort-grid">${doorCard}${walls}</div>
       ${(() => { const ex = g.expansionStatus(); if (!ex) return ''; return `<div class="side-card"><div class="side-card-head"><span>🏗 BASE EXPANSION</span><span class="tag ${ex.maxed ? 'gold' : 'info'}">TIER ${ex.tier} · ${ex.info.name.toUpperCase()}</span></div><p class="hint-p">${ex.info.desc} · storage bonus +${ex.info.storageBonus} · furniture cap ${ex.info.buildCap + (ex.tier - 1) * 8} · extra sections ${ex.extraRooms}${ex.maxed ? ` / ${ex.cap}` : ''}</p>${ex.building ? `<div class="prod-line"><span>CONSTRUCTION <b>${Math.max(0, Math.ceil(ex.until - g.time))} s remaining</b></span></div>` : ex.maxed ? '<p class="hint-p">Endgame Bunker reached — maximum expansion.</p>' : `<div class="door-next"><small>NEXT · Tier ${ex.tier + 1} ${ex.nextInfo.name} — ${fullCostText(ex.cost)}</small><div class="btn-row">${ex.candidates.length ? ex.candidates.slice(0, 4).map(c => `<button class="btn btn-primary btn-sm" data-action="base-expand" data-id="${c.room.id}" ${g.canPay(ex.cost) ? '' : 'disabled'}>CLAIM ${escapeHtml(c.room.name)}</button>`).join('') : '<small class="hint-p">No unowned rooms close enough to claim.</small>'}</div></div>`}</div>`; })()}
       <div class="side-card"><div class="side-card-head"><span>🛠️ MATERIAL STOCK</span><span class="tag info">PERSISTS PER ROOM</span></div>${this._matStrip(p)}<small class="hint-p">Bullets that penetrate a wall lose damage based on its material; titanium stops every standard round. Melee strikes and explosions also damage walls in your room and rival rooms.</small></div>

@@ -321,9 +321,7 @@ export class Game {
   /** Gate for upgrading the room door. Returns a reason string or null. */
   doorFortifyGate() {
     const room = this.playerRoom; if (!room) return 'No room.';
-    const next = nextDoorTier(room.door.level);
-    if (next.research && !this.hasResearch(next.research)) return `Requires ${RESEARCH_BY_ID[next.research]?.name || next.research} research.`;
-    if (!this.hasBench('construction_desk')) return 'Build a Construction Planning Desk to upgrade doors.';
+    if (!nextDoorTier(room.door.level)) return 'Maximum door tier.';
     return null;
   }
   getDoorUpgradeCost() {
@@ -334,9 +332,7 @@ export class Game {
   getWallInfo(side) {
     const room = this.playerRoom; if (!room?.wallSides?.[side]) return null;
     const sec = room.wallSides[side]; const tier = getWallTier(sec.tier); const next = nextWallTier(sec.tier);
-    let gate = null;
-    if (next.research && !this.hasResearch(next.research)) gate = `Requires ${RESEARCH_BY_ID[next.research]?.name || next.research} research.`;
-    else if (!this.hasBench('construction_desk')) gate = 'Build a Construction Planning Desk to fortify walls.';
+    const gate = null;
     const cost = discountCostFull(next.cost, this.fortifyDiscount());
     return { side, sec, tier, next, cost, gate, canAfford: this.canPay(cost), hpRatio: clamp(sec.hp / Math.max(1, sec.maxHp), 0, 1) };
   }
@@ -1302,7 +1298,6 @@ export class Game {
     if (node.req && !this.hasResearch(node.req)) return `Requires ${RESEARCH_BY_ID[node.req]?.name || node.req} first.`;
     const lab = this.playerRoom?.furniture.find(f => f.type === 'research_lab');
     if (!lab) return 'Build a Research Laboratory.';
-    if (!this.playerRoom.powered?.[lab.id]) return 'Research Laboratory needs 1 power.';
     return null;
   }
   doResearch(id) {
@@ -1836,8 +1831,6 @@ export class Game {
     let gate = null;
     if (info.maxed) gate = 'Maximum port level.';
     else if (info.locked) gate = info.reason || 'Locked';
-    else if (req.req && !this.hasResearch(req.req)) gate = `Requires ${RESEARCH_BY_ID[req.req]?.name || req.req} research.`;
-    else if (!this.hasBench('construction_desk')) gate = 'Build a Construction Planning Desk to modify walls.';
     return { sec, port: sec.port, info, req, cost, gate, canAfford: cost ? this.canPay(cost) : false };
   }
   installFiringPort(side) {
