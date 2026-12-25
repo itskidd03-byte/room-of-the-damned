@@ -2503,7 +2503,7 @@ export class Game {
       const dx = best.x - s.x, dz = best.z - s.z;
       s.faceYaw = Math.atan2(-dx, -dz); s.targetId = best.id; s.status = `Shooting ${best.name}`;
       if (now < (s.fireAt || 0)) return;
-      s.fireAt = now + 0.95; s.shots++;
+      s.fireAt = now + 0.95; s.shots++; s.recoilKick = 1;
       const from = { x: s.x, y: 1.36, z: s.z }, to = { x: best.x, y: 1.15, z: best.z };
       this.spawnTracer(from, to, '#ffd9a0', 0.03); this.spawnMuzzleFlash(from, {}, { cat: 'sidearm' }, null, 0.6);
       sound.play('turret', { volume: clamp(1.2 - Math.hypot(this.player.x - s.x, this.player.z - s.z) * 0.03, 0.12, 0.6) });
@@ -2521,11 +2521,12 @@ export class Game {
     for (const s of this.staff) {
       if (!s.alive) continue;
       if (s.hurtT > 0) s.hurtT = Math.max(0, s.hurtT - dt);
+      if (s.recoilKick > 0) s.recoilKick = Math.max(0, s.recoilKick - dt * 5);
       if (s.kind === 'guard') this.updateGuard(s, dt, now); else this.updateWorker(s, dt, now);
       if (s.ch) {
         s.ch.root.position.set(s.x, 0, s.z); s.ch.root.rotation.y = s.faceYaw;
         const aiming = s.kind === 'guard' && !!s.targetId;
-        animateCharacter(s.ch, dt, { stance: 'stand', speed: s.kind === 'worker' ? (s.walkSpeed || 0) : 0, aiming, moving: (s.walkSpeed || 0) > 0.2 });
+        animateCharacter(s.ch, dt, { stance: 'stand', speed: s.kind === 'worker' ? (s.walkSpeed || 0) : 0, aiming, moving: (s.walkSpeed || 0) > 0.2, hitT: s.hurtT || 0, hitDir: s.hitDir || 1, recoil: s.recoilKick || 0, breath: s.hurtT > 0 ? 0.4 : 0 });
       }
     }
   }

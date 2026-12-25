@@ -91,12 +91,33 @@ function updateGlbCharacter(ch, dt, p = {}) {
     const rate = name === 'run' ? THREE.MathUtils.clamp(speed / 4.8, 0.65, 1.55) : name === 'walk' ? THREE.MathUtils.clamp(speed / 1.6, 0.55, 1.6) : 1;
     m.current.setEffectiveTimeScale(rate);
   }
+  // The mixer only rewrites a bone when its clip value changed since the last frame,
+  // so undo our last additive pose first and let the clip pose come back clean.
+  restoreRigBones(ch);
   m.mixer.update(dt);
-  // Hold the weapon in the real right-hand bone (if present) so the gun follows the GLB animation.
+  // Pose offsets for states that have no matching clip: lying tips the whole model;
+  // crouch, kneel, aim, recoil, hurt flinch and hard breathing are applied to the bones below.
+  const g = m.group;
+  const targetY = (!ch.dead && lying) ? 0.14 : 0;
+  const targetRX = (!ch.dead && lying) ? -1.32 : 0;
+  g.position.y = THREE.MathUtils.damp(g.position.y, targetY, 12, dt);
+  g.rotation.x = THREE.MathUtils.damp(g.rotation.x, targetRX, 10, dt);
+
+  const downed = !!p.downed;
+  const kneel = stance === 'kneel' && !ch.dead && !lying && !downed && !resting && !clamber;
+  const crouch = stance === 'crouch' && !kneel && !ch.dead && !lying && !downed && !resting && !clamber;
+  const aimingNow = !!p.aiming && !ch.dead && !lying && !downed && !resting && !attacking && !clamber;
+  // additive bone pose: aim, kneel, recoil, hurt flinch, heavy breathing
+  const bob = applyRigPose(ch, m, dt, p, { lying, downed, resting, attacking, clamber, kneel, crouch, aimingNow });
+
+  // Hold the weapon in the real right-hand bone so the gun follows the posed arm.
   if (m.handMount) {
     const w = ch.currentWeapon;
     if (w && w.visible !== false) {
       m.handMount.visible = true;
+      const recoil = THREE.MathUtils.clamp(p.recoil || 0, 0, 1);
+      const breath = THREE.MathUtils.clamp(p.breath || 0, 0, 1);
+      const hurtF = p.hitT > 0 ? Math.min(1, p.hitT * 4) : 0;
       if (m.palm) {
         ch.root.updateWorldMatrix(true, true);
         m.palm.getWorldPosition(m.tmpV);
@@ -105,27 +126,132 @@ function updateGlbCharacter(ch, dt, p = {}) {
       } else {
         m.handMount.position.set(0.24, 0.82, -0.1);
       }
+      // recoil kicks the gun up and back; breathing and hurt make it bob
+      m.handMount.position.y += recoil * 0.025 + bob * 0.022 * breath;
+      m.handMount.position.z += recoil * 0.055;
       const at = (p.attackT != null && p.attackT >= 0 && p.attackT <= 1) ? p.attackT : (p.executeT != null && p.executeT >= 0 && p.executeT <= 1 ? p.executeT : -1);
       let rx = -0.2 + THREE.MathUtils.clamp(p.pitch || 0, -0.8, 0.8) * 0.6;
       let ry = 0.06, rz = 0;
+      if (aimingNow) { rx = 0.03 + THREE.MathUtils.clamp(p.pitch || 0, -0.8, 0.8) * 0.8; ry = 0.04; rz = 0.03; }
       if (at >= 0) { rx = 0.85 - at * 1.95; ry = 0.25 - at * 0.5; }
       if (p.reloadT != null && p.reloadT >= 0 && p.reloadT <= 1) { rx = 0.55 + Math.sin(p.reloadT * Math.PI) * 0.3; rz = Math.sin(p.reloadT * Math.PI) * 0.45; }
+      rx += recoil * 0.3 - hurtF * 0.16 + bob * 0.02 * breath;
+      rz += Math.sin((p.hitT || 0) * 34) * 0.12 * hurtF * (p.hitDir || 1);
       m.handMount.rotation.set(rx, ry, rz);
     } else {
       m.handMount.visible = false;
     }
   }
-  // Pose offsets for states that have no matching clip (lying / crouch / kneel).
-  const g = m.group;
-  let targetY = 0, targetRX = 0;
-  if (!ch.dead) {
-    if (lying) { targetY = 0.14; targetRX = -1.32; }
-    else if (stance === 'crouch') { targetY = -0.3; targetRX = -0.14; }
-    else if (stance === 'kneel') { targetY = -0.42; targetRX = -0.24; }
-  }
-  g.position.y = THREE.MathUtils.damp(g.position.y, targetY, 12, dt);
-  g.rotation.x = THREE.MathUtils.damp(g.rotation.x, targetRX, 10, dt);
 }
+
+/** Apply additive character-space bone rotations (X = right, Y = up, -Z = forward) after the mixer update.
+ *  Each bone's extra rotation is composed on top of the clip pose in hierarchy order. */
+function restoreRigBones(ch) {
+  const m = ch.glb; if (!m || !m.clean) return;
+  for (const [bone, v] of m.clean) { bone.quaternion.copy(v.q); bone.position.copy(v.p); }
+  m.clean.clear();
+}
+
+function applyRigPose(ch, m, dt, p, f) {
+  const B = m.bones; if (!B) return 0;
+  const stance = p.stance || ch.stance || 'stand';
+  const hold = ch.weaponHold || 'melee';
+  const breath = THREE.MathUtils.clamp(p.breath || 0, 0, 1);
+  const recoil = THREE.MathUtils.clamp(p.recoil || 0, 0, 1);
+  const hurtF = p.hitT > 0 ? Math.min(1, p.hitT * 4) : 0;
+  const hurtOsc = p.hitT > 0 ? Math.sin((p.hitT || 0) * 34) : 0;
+  const dir = p.hitDir || 1;
+  const pitch = THREE.MathUtils.clamp(p.pitch || 0, -0.8, 0.8);
+  const list = [];
+  const add = (bone, rx, ry, rz) => { if (bone) list.push({ bone, rx, ry, rz }); };
+  let hipsDy = 0, bob = 0;
+
+  if (f.kneel) {
+    // one knee down (right), left foot planted forward
+    add(B.upperLegR, 0.10, 0, 0.05); add(B.lowerLegR, -1.78, 0, 0);
+    add(B.upperLegL, 2.0, 0, -0.10); add(B.lowerLegL, -2.0, 0, 0);
+    hipsDy -= 0.46 * ch.sc;
+  } else if (f.crouch) {
+    add(B.upperLegR, 1.15, 0, 0.08); add(B.lowerLegR, -1.65, 0, 0);
+    add(B.upperLegL, 0.85, 0, -0.1); add(B.lowerLegL, -1.35, 0, 0);
+    hipsDy -= 0.30 * ch.sc;
+  }
+
+  if (f.aimingNow) {
+    if (hold === 'melee') {
+      add(B.upperArmR, 0.78 + pitch * 0.3, 0, -0.24); add(B.lowerArmR, 0.95, 0, 0);
+      add(B.upperArmL, 0.62 + pitch * 0.3, 0, 0.2); add(B.lowerArmL, 0.85, 0, 0);
+    } else {
+      const k = f.kneel ? 0.86 : 1;
+      add(B.upperArmR, 1.22 * k + pitch * 0.35, 0, -0.34 * k); add(B.lowerArmR, 0.56, 0, -0.16);
+      add(B.upperArmL, 1.34 * k + pitch * 0.35, 0, 0.56 * k); add(B.lowerArmL, 0.72, 0, 0.22);
+    }
+    add(B.abdomen, -0.05, 0, 0); add(B.torso, -0.09, 0, 0);
+    add(B.neck, 0.05, 0, 0); add(B.head, 0.06, 0, 0);
+  } else if (f.crouch || f.kneel) {
+    add(B.abdomen, -0.06, 0, 0); add(B.torso, -0.1, 0, 0); add(B.head, 0.06, 0, 0);
+  }
+
+  if (recoil > 0.001 && !f.lying && !f.downed) {
+    add(B.abdomen, 0.05 * recoil, 0, 0); add(B.torso, 0.11 * recoil, 0, 0.02 * recoil); add(B.head, -0.06 * recoil, 0, 0);
+    if (f.aimingNow) {
+      add(B.upperArmR, 0.16 * recoil, 0, 0); add(B.lowerArmR, 0.22 * recoil, 0, 0); add(B.upperArmL, 0.14 * recoil, 0, 0);
+    } else add(B.upperArmR, 0.2 * recoil, 0, 0);
+  }
+
+  if (hurtF > 0.01 && !f.lying && !f.downed) {
+    const hf = hurtF * (0.62 + 0.38 * hurtOsc);
+    add(B.abdomen, 0.22 * hf, 0, 0.16 * dir * hf);
+    add(B.torso, 0.2 * hf, -0.2 * dir * hf, 0.12 * dir * hf);
+    add(B.head, -0.28 * hf, 0.18 * dir * hf, 0.14 * dir * hf);
+    add(B.upperArmR, -0.22 * hf, 0, 0.16 * hf); add(B.lowerArmR, 0.26 * hf, 0, 0);
+    add(B.upperArmL, -0.18 * hf, 0, -0.2 * hf); add(B.lowerArmL, 0.24 * hf, 0, 0);
+    hipsDy -= 0.035 * hf;
+  }
+
+  if (breath > 0.02 && !ch.dead && !f.lying && !f.downed && !f.resting) {
+    m.breathPhase = (m.breathPhase || 0) + dt * (2.2 + breath * 3.6);
+    const h = Math.sin(m.breathPhase); bob = h;
+    add(B.abdomen, -0.045 * breath + h * 0.09 * breath, 0, 0);
+    add(B.torso, -0.04 * breath + h * 0.095 * breath, 0, 0);
+    add(B.neck, h * 0.05 * breath, 0, 0);
+    add(B.head, -0.07 * breath + h * 0.075 * breath, 0, 0);
+    add(B.upperArmR, h * 0.08 * breath, 0, 0.05 * breath + h * 0.08 * breath);
+    add(B.upperArmL, h * 0.08 * breath, 0, -0.05 * breath - h * 0.08 * breath);
+    hipsDy += h * 0.02 * breath;
+  }
+
+  if (!list.length && Math.abs(hipsDy) < 1e-4) { m.breathPhase = m.breathPhase || 0; return 0; }
+  ch.root.updateMatrixWorld(true);
+  const rootQ = new THREE.Quaternion(); ch.root.getWorldQuaternion(rootQ);
+  const rootInv = rootQ.clone().invert();
+  // capture each parent's world rotation from the untouched clip pose first
+  const work = [];
+  for (const it of list) {
+    if (Math.abs(it.rx) + Math.abs(it.ry) + Math.abs(it.rz) < 0.0005) continue;
+    const pq = new THREE.Quaternion(); it.bone.parent.getWorldQuaternion(pq);
+    work.push({ bone: it.bone, pq, rx: it.rx, ry: it.ry, rz: it.rz });
+  }
+  const clean = m.clean;
+  for (const a of work) if (!clean.has(a.bone)) clean.set(a.bone, { q: a.bone.quaternion.clone(), p: a.bone.position.clone() });
+  for (const a of work) {
+    _rigE.set(a.rx, a.ry, a.rz, 'XYZ'); _rigQ.setFromEuler(_rigE);
+    const corr = a.pq.clone().invert().multiply(rootQ).multiply(_rigQ).multiply(rootInv).multiply(a.pq);
+    a.bone.quaternion.premultiply(corr);
+  }
+  // body drop / rise in character space (Y = up): Body carries both the spine and the leg joints
+  const bodyBone = B.body || B.hips;
+  if (bodyBone && Math.abs(hipsDy) > 1e-4) {
+    if (!clean.has(bodyBone)) clean.set(bodyBone, { q: bodyBone.quaternion.clone(), p: bodyBone.position.clone() });
+    const p = bodyBone.parent; const pq = new THREE.Quaternion(); p.getWorldQuaternion(pq);
+    const ps = p.getWorldScale(_rigS);
+    _rigV.set(0, hipsDy, 0).applyQuaternion(rootQ).applyQuaternion(pq.invert());
+    bodyBone.position.x += _rigV.x / (ps.x || 1); bodyBone.position.y += _rigV.y / (ps.y || 1); bodyBone.position.z += _rigV.z / (ps.z || 1);
+  }
+  ch.root.updateMatrixWorld(true);
+  return bob;
+}
+const _rigQ = new THREE.Quaternion(); const _rigE = new THREE.Euler(); const _rigV = new THREE.Vector3(); const _rigS = new THREE.Vector3();
 
 /** Create a humanoid low-poly character. Returns a group of rig references for procedural animation. */
 export function buildCharacter(appearance = {}) {
@@ -389,8 +515,16 @@ export function buildCharacter(appearance = {}) {
       const clips = getCharacterClips(rel) || {};
       const mixer = new THREE.AnimationMixer(g);
       const handMount = new THREE.Group(); handMount.visible = false; root.add(handMount);
-      const palm = g.getObjectByName('Palm.R') || g.getObjectByName('MiddleHand.R') || null;
-      glb = { group: g, mixer, clips, current: null, currentName: '', rel, clipsAll: clips.all || [], handMount, palm, tmpV: new THREE.Vector3() };
+      const find = (n) => g.getObjectByName(n) || g.getObjectByName(n.replace(/\./g, '')) || null;
+      const palm = find('Palm.R') || find('MiddleHand.R') || null;
+      const bones = {
+        body: find('Body'), hips: find('Hips'), abdomen: find('Abdomen'), torso: find('Torso'), neck: find('Neck'), head: find('Head'),
+        upperArmR: find('UpperArm.R'), lowerArmR: find('LowerArm.R'), shoulderR: find('Shoulder.R'),
+        upperArmL: find('UpperArm.L'), lowerArmL: find('LowerArm.L'), shoulderL: find('Shoulder.L'),
+        upperLegR: find('UpperLeg.R'), lowerLegR: find('LowerLeg.R'), footR: find('Foot.R'),
+        upperLegL: find('UpperLeg.L'), lowerLegL: find('LowerLeg.L'), footL: find('Foot.L'),
+      };
+      glb = { group: g, mixer, clips, current: null, currentName: '', rel, clipsAll: clips.all || [], handMount, palm, bones, breathPhase: 0, clean: new Map(), tmpV: new THREE.Vector3() };
       playClip(glb, 'idle');
       if (clips.run) { const a = mixer.clipAction(clips.run); a.play(); a.stop(); }
       break;

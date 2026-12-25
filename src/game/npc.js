@@ -30,7 +30,7 @@ export class NPC {
     this.caution = clamp(opts.personality.caution + rand(-0.08, 0.08), 0.1, 1);
     this.look = opts.look; this.room = opts.room; this.roomId = opts.room.id; this.ownerRoom = opts.room;
     this.x = 0; this.z = 0; this.faceYaw = 0; this.alive = true; this.hidden = false;
-    this.health = 100; this.maxHealth = 100; this.armor = opts.armor || 0; this.hurtT = 0;
+    this.health = 100; this.maxHealth = 100; this.armor = opts.armor || 0; this.hurtT = 0; this.recoilKick = 0;
     this.resources = { gash: opts.resources?.gash ?? randInt(55, 80), gold: opts.resources?.gold ?? randInt(20, 34), electric: opts.resources?.electric ?? randInt(9, 17) };
     this.mats = { scrap: 6, mech_parts: 2, elec_parts: 1, iron_plate: 1, steel_plate: 0, titanium_plate: 0, compounds: 2, ammo_parts: 2 };
     this.weapon = opts.weapon; this.maxWeaponRarity = 3;
@@ -221,7 +221,7 @@ export class NPC {
   // ================== MAIN UPDATE ==================
   update(dt) {
     const g = this.game, now = g.time;
-    this.hurtT = Math.max(0, this.hurtT - dt);
+    this.hurtT = Math.max(0, this.hurtT - dt); this.recoilKick = Math.max(0, (this.recoilKick || 0) - dt * 5);
     if (!this.alive) { this.ch.dead = true; animateCharacter(this.ch, dt, { stance: 'stand', speed: 0, lying: false }); this.ch.root.position.set(this.x, 0, this.z); this.ch.root.rotation.y = this.faceYaw; return; }
     if (this.downed) {
       // downed survivors bleed out unless someone finishes them; they crawl in place and cannot fight
@@ -287,7 +287,7 @@ export class NPC {
     animateCharacter(this.ch, dt, {
       speed: this.animSpeed, stance, aiming: aiming && !this.melee, sprinting: this.animSpeed > 4.0, attackT: this.attackT,
       reloadT: this.reloading ? clamp(1 - (this.reloadUntil - now) / Math.max(0.1, this.reloadTotal), 0, 1) : -1,
-      resting: this.mode === 'resting', pitch: 0, hitT: this.hurtT, lying: false,
+      resting: this.mode === 'resting', pitch: 0, hitT: this.hurtT, lying: false, hitDir: this.hitDir || 1, recoil: this.recoilKick || 0,
     });
     this.ch.root.position.set(this.x, 0, this.z); this.ch.root.rotation.y = this.faceYaw;
     this.ch.dead = false;
@@ -1238,6 +1238,7 @@ export class NPC {
     if (!hit) { const perp = Math.atan2(target.x - this.x, target.z - this.z) + Math.PI / 2; const off = (Math.random() < 0.5 ? -1 : 1) * rand(0.5, 1.4); ex += Math.sin(perp) * off; ez += Math.cos(perp) * off; ey += rand(-0.5, 0.6); }
     g.spawnTracer({ x: mx, y: originY, z: mz }, { x: ex, y: ey, z: ez }, '#ffd28a', 0.035);
     g.spawnMuzzleFlash({ x: mx - Math.sin(this.faceYaw) * 0.6, y: originY, z: mz - Math.cos(this.faceYaw) * 0.6 }, stats, WEAPONS[this.weapon.defId], this, 0.7);
+    this.recoilKick = 1;
     sound.play('shoot', { cat, suppressed: !!stats.suppressed, volume: clamp(0.75 - dist * 0.012, 0.18, 0.75) });
     g.addNoise(this.x, this.z, stats.noise, this, 'gunshot');
     if (hit) {

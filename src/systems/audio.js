@@ -84,6 +84,7 @@ export class SoundManager {
       case 'melee_hit': this.tone(95, 0.12, 0.4 * v, 'sine', 45); this.noise(0.08, 0.3 * v, 'lowpass', 700, 0.8); break;
       case 'hit': this.noise(0.06, 0.25 * v, 'bandpass', 1500, 1.5, 500); break;
       case 'hurt': this.tone(160, 0.2, 0.3 * v, 'sawtooth', 80); this.noise(0.12, 0.2 * v, 'lowpass', 500); break;
+      case 'breath': this.noise(0.22, 0.2 * v, 'bandpass', 760, 1.4, 1500); this.noise(0.34, 0.26 * v, 'bandpass', 560, 1.1, 260, 0.24); break;
       case 'death': this.tone(130, 0.55, 0.35 * v, 'sawtooth', 42); this.noise(0.3, 0.25 * v, 'lowpass', 300); break;
       case 'reload': this.noise(0.05, 0.22 * v, 'highpass', 2200); this.tone(420, 0.035, 0.12 * v, 'square'); this.noise(0.05, 0.2 * v, 'highpass', 1700, 1, null, opts.dur ? Math.min(1.2, opts.dur * 0.65) : 0.45); break;
       case 'empty': this.tone(720, 0.035, 0.12 * v, 'square'); break;

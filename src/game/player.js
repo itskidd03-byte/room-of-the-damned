@@ -22,7 +22,7 @@ export class Player {
     this.ammo = {}; this.medkits = 1; this.resources = { gash: 25, gold: 10, electric: 5, cash: 0 };
     this.fireCooldown = 0; this.swapCooldown = 0; this.reloadTimer = 0; this.reloadTotal = 0; this.reloading = false;
     this.attackT = -1; this.attackDur = 0.35; this.pendingMelee = false; this.meleeHitAt = 0.14; this.attackStats = null; this.attackWeapon = null;
-    this.bloom = 0; this.recoilKick = 0; this.hurtT = 0; this.resting = false; this.restEnd = 0; this.restHeal = 0; this.restStart = 0; this.restCash = 0; this.restAccum = 0; this.restEarned = 0;
+    this.bloom = 0; this.recoilKick = 0; this.hurtT = 0; this.breathAmt = 0; this.breathSndT = 0; this.resting = false; this.restEnd = 0; this.restHeal = 0; this.restStart = 0; this.restCash = 0; this.restAccum = 0; this.restEarned = 0;
     this.search = null; this.medCooldown = 0; this.breachCooldown = 0; this.footTimer = 0; this.noiseLevel = 0;
     this.fedUntil = 0; this.flashlight = true; this.lean = 0; this.aiming = false; this.sprinting = false; this.moving = false;
     this.lastShotTime = -10; this.kills = 0; this.stealthKills = 0; this.armorAbsorbed = 0; this.burstRemaining = 0;
@@ -282,6 +282,15 @@ export class Player {
       if (this.resting) regen *= 2.2;
       this.stamina = Math.min(this.maxStamina, this.stamina + regen * dt);
     }
+    // heavy breathing: lungs heave when stamina is low or the sprint ran dry
+    {
+      const stRatio = this.maxStamina ? this.stamina / this.maxStamina : 1;
+      let bTarget = (this.sprinting || this.resting) ? 0 : clamp((0.45 - stRatio) / 0.45, 0, 1);
+      if (this.staminaLock > 0) bTarget = Math.max(bTarget, 0.9);
+      this.breathAmt = THREE.MathUtils.damp(this.breathAmt, bTarget, 3.5, dt);
+      this.breathSndT -= dt;
+      if (this.breathAmt > 0.3 && this.breathSndT <= 0) { sound.play('breath', { volume: 0.35 + 0.5 * this.breathAmt }); this.breathSndT = 1.3 - 0.65 * this.breathAmt; }
+    }
 
     // resting / well fed effects
     if (this.resting) {
@@ -341,6 +350,7 @@ export class Player {
       executeT: this.executing ? clamp(this.execT / this.execDur, 0, 1) : -1,
       downed: this.downed, crawlTurn: this.crawlTurn || 0,
       swapT: this.swapCooldown > 0 ? clamp(this.swapCooldown / 0.34, 0, 1) : 0,
+      recoil: this.recoilKick, breath: this.breathAmt,
     });
   }
 
@@ -359,6 +369,7 @@ export class Player {
     if (!this.alive) return;
     const g = this.game, now = g.time, inp = g.input;
     this.hurtT = Math.max(0, this.hurtT - dt); this.bleedOut -= dt;
+    this.breathAmt = THREE.MathUtils.damp(this.breathAmt, 0, 4, dt);
     this.medCooldown = Math.max(0, this.medCooldown - dt);
     if (now - this.lastShotTime < 1) { /* keep */ }
     // self-recovery with a medkit
@@ -666,7 +677,7 @@ export class Player {
     this.pitch = clamp(this.pitch + kick * (0.75 + Math.random() * 0.4), -0.85, 0.85);
     this.yaw += (Math.random() - 0.5) * kick * 0.9;
     this.bloom = Math.min(3.5, this.bloom + (stats.auto ? 0.22 : 0.38) * (1 + Math.min(0, fx.recoilMult || 0)) * (this.stance === 'prone' ? 0.6 : 1));
-    this.recoilKick = Math.min(1, this.recoilKick + kick * 16);
+    this.recoilKick = Math.min(1, this.recoilKick + kick * 40);
     g.addShake(Math.min(0.5, kick * 10));
     // durability
     const loss = (0.22 + stats.weight * 0.035) * Math.max(0.25, 1 + (fx.durabilityLoss || 0));
