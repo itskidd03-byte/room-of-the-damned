@@ -249,7 +249,7 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 #app.touch .hud-btn span { font-size: 11px; }
 #app.touch .hud-btn small { font-size: 6px; }
 #app.touch #kill-feed { display: none; }
-  #app.touch #hud-bottom-left { left: calc(6px + var(--safe-l)); bottom: auto; top: calc(110px + var(--safe-t)); width: 190px; }
+  #app.touch #hud-bottom-left { left: calc(6px + var(--safe-l)); bottom: auto; top: calc(116px + var(--safe-t)); width: 190px; }
 #app.touch #weapon-card { padding: 6px 8px 6px; }
 #app.touch #wc-name { font-size: 16px; }
 #app.touch #wc-ammo { font-size: 17px; }
@@ -282,7 +282,7 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 @media (max-height: 430px) {
   #app.touch #weapon-card { padding: 4px 7px; }
   #app.touch #wc-sub { display: none; }
-  #app.touch #hud-bottom-left { top: calc(102px + var(--safe-t)); }
+  #app.touch #hud-bottom-left { top: calc(114px + var(--safe-t)); }
 }
 
 /* ============================================================ MENU SCREENS */
@@ -949,4 +949,112 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 .research-card .recipe-buy { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; min-width: 170px; }
 .bench-banner { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .bench-banner > div { flex: 1 1 260px; }
+
+/* ============================================================ PORTRAIT + SMALL LANDSCAPE PLAYABILITY */
+/* Non-touch portrait/narrow screens: keep top HUD clear of each other */
+@media (orientation: portrait) {
+  #hud-top-center { top: calc(140px + var(--safe-t)); }
+  #stealth-panel { top: calc(180px + var(--safe-t)); }
+}
+@media (orientation: portrait) and (max-width: 760px) {
+  #stealth-panel { display: none; }
+  #hud-top-center { max-width: 94vw; }
+  .center-pills { gap: 3px; }
+  #phase-pill, #alive-pill { font-size: 8px; padding: 4px 6px; }
+}
+@media (orientation: portrait) and (max-width: 620px) {
+  #hud-top-left { width: 170px; padding: 6px 8px 5px; }
+  #hud-top-right { width: 118px; }
+  #minimap-wrap { width: 118px; }
+  #minimap { width: 112px; height: 82px; }
+  #hud-bottom-left { width: 178px; }
+  #resource-bar { flex-wrap: wrap; max-width: 94vw; }
+  #hud-bottom-right { left: auto; right: calc(6px + var(--safe-r)); bottom: calc(104px + var(--safe-b)); }
+  #interact-prompt { bottom: calc(164px + var(--safe-b)); }
+}
+
+/* Touch controls · portrait: joystick bottom-left, fire cluster bottom-right, extra buttons on right rail */
+@media (orientation: portrait) {
+  #app.touch #hud-top-left { width: 164px; padding: 5px 7px 5px; }
+  #app.touch #hud-top-left .hud-id { font-size: 9px; margin-bottom: 3px; }
+  #app.touch .hud-tags span { font-size: 7px; }
+  #app.touch #hud-top-right { width: 112px; gap: 4px; }
+  #app.touch #minimap-wrap { width: 112px; padding: 2px; }
+  #app.touch #minimap { width: 106px; height: 80px; }
+  #app.touch .mm-label { font-size: 5.5px; padding: 1px 2px; }
+  #app.touch #hud-actions { gap: 2px; }
+  #app.touch .hud-btn { padding: 3px 0 2px; }
+  #app.touch .hud-btn span { font-size: 10px; }
+  #app.touch .hud-btn small { font-size: 5.5px; }
+  #app.touch #hud-top-center { top: calc(126px + var(--safe-t)); left: auto; right: calc(6px + var(--safe-r)); transform: none; align-items: flex-end; gap: 4px; max-width: 142px; }
+  #app.touch .center-pills { flex-direction: column; align-items: flex-end; gap: 3px; }
+  #app.touch #phase-pill, #app.touch #alive-pill { font-size: 8px; padding: 3px 6px; letter-spacing: 0.04em; }
+  #app.touch #banner { position: fixed; left: 50%; top: 32%; width: 92vw; margin-left: -46vw; }
+  #app.touch #stealth-panel { display: none; }
+  #app.touch #hud-bottom-left { top: calc(112px + var(--safe-t)); bottom: auto; left: calc(6px + var(--safe-l)); width: 160px; }
+  #app.touch #weapon-card { padding: 5px 7px 5px; }
+  #app.touch #wc-name { font-size: 14px; }
+  #app.touch #wc-ammo { font-size: 15px; }
+  #app.touch #hud-bottom-right { left: 50%; right: auto; bottom: calc(196px + var(--safe-b)); transform: translateX(-50%); width: max-content; max-width: calc(100vw - 12px); }
+  #app.touch #resource-bar { padding: 3px 4px; }
+  #app.touch .res { min-width: 40px; padding: 2px 4px; }
+  #app.touch .res span { font-size: 12px; }
+  #app.touch #btn-medkit { padding: 4px 6px; font-size: 11px; margin-left: 3px; }
+  #app.touch #joy-zone { left: calc(12px + var(--safe-l)); bottom: calc(16px + var(--safe-b)); width: 132px; height: 132px; }
+  #app.touch #joy-base { width: 112px; height: 112px; }
+  #app.touch #joy-knob { width: 46px; height: 46px; }
+  #app.touch #look-zone { width: 62%; }
+  #app.touch #touch-buttons { inset: 0; width: auto; height: auto; }
+  #app.touch .tbtn.fire { right: calc(10px + var(--safe-r)); bottom: calc(14px + var(--safe-b)); width: 88px; height: 88px; font-size: 12px; }
+  #app.touch .tbtn.aim { right: calc(104px + var(--safe-r)); bottom: calc(12px + var(--safe-b)); width: 60px; height: 60px; }
+  #app.touch .tbtn[data-touch="reload"] { right: calc(108px + var(--safe-r)); bottom: calc(78px + var(--safe-b)); width: 52px; height: 52px; }
+  #app.touch .tbtn[data-touch="crouch"] { right: calc(168px + var(--safe-r)); bottom: calc(34px + var(--safe-b)); width: 52px; height: 52px; }
+  #app.touch .tbtn[data-touch="sprint"] { right: calc(12px + var(--safe-r)); bottom: calc(108px + var(--safe-b)); width: 56px; height: 56px; }
+  #app.touch .tbtn[data-touch="jump"] { right: calc(76px + var(--safe-r)); bottom: calc(140px + var(--safe-b)); width: 50px; height: 50px; }
+  #app.touch .tbtn.use { right: calc(166px + var(--safe-r)); bottom: calc(98px + var(--safe-b)); width: 54px; height: 54px; font-size: 10px; }
+  #app.touch .tbtn[data-touch="build"], #app.touch .tbtn[data-touch="swap"], #app.touch .tbtn[data-touch="peekleft"], #app.touch .tbtn[data-touch="peekright"] { right: calc(8px + var(--safe-r)); width: 46px; height: 46px; font-size: 7.5px; }
+  #app.touch .tbtn[data-touch="build"] { bottom: calc(204px + var(--safe-b)); }
+  #app.touch .tbtn[data-touch="swap"] { bottom: calc(254px + var(--safe-b)); }
+  #app.touch .tbtn[data-touch="peekleft"] { bottom: calc(304px + var(--safe-b)); }
+  #app.touch .tbtn[data-touch="peekright"] { bottom: calc(354px + var(--safe-b)); }
+  #app.touch #interact-prompt { bottom: calc(246px + var(--safe-b)); max-width: 72vw; padding: 5px 8px 5px 6px; gap: 5px; }
+  #app.touch .ip-text b { font-size: 11px; }
+  #app.touch #toast-root { top: calc(192px + var(--safe-t)); width: min(84vw, 360px); }
+  #app.touch #search-progress { bottom: calc(250px + var(--safe-b)); }
+  #app.touch #resting-indicator { top: 34%; }
+  #app.touch #placement-bar { bottom: calc(60px + var(--safe-b)); width: calc(100% - 16px); }
+  #app.touch #downed-overlay { top: 22%; }
+  #app.touch #spectator-bar { bottom: calc(196px + var(--safe-b)); max-width: 92vw; }
+  #app.touch.placing #touch-ui #touch-buttons { display: none; }
+  #app.touch.placing #hud-bottom-right { bottom: calc(150px + var(--safe-b)); }
+}
+
+/* Very narrow portrait phones: scale the right-hand button cluster down so it clears the joystick */
+@media (orientation: portrait) and (max-width: 350px) {
+  #app.touch #touch-buttons { transform: scale(0.8); transform-origin: bottom right; }
+  #app.touch #joy-zone { left: calc(8px + var(--safe-l)); width: 120px; height: 120px; }
+  #app.touch #joy-base { width: 102px; height: 102px; }
+}
+
+/* Touch controls · compact landscape (small phones): scale pads down and move resources above joystick */
+@media (orientation: landscape) and (max-width: 820px) {
+  #app.touch #touch-buttons { transform: scale(0.74); transform-origin: bottom right; right: calc(6px + var(--safe-r)); bottom: calc(6px + var(--safe-b)); }
+  #app.touch #joy-zone { transform: scale(0.8); transform-origin: bottom left; left: calc(10px + var(--safe-l)); bottom: calc(10px + var(--safe-b)); }
+  #app.touch #hud-top-left { width: 178px; padding: 5px 7px 5px; }
+  #app.touch #hud-top-left .hud-id { font-size: 9px; margin-bottom: 3px; }
+  #app.touch #hud-top-right { width: 118px; gap: 4px; }
+  #app.touch #minimap-wrap { width: 118px; }
+  #app.touch #minimap { width: 112px; height: 82px; }
+  #app.touch #hud-actions { gap: 2px; }
+  #app.touch #hud-top-center { left: calc(50% + 30px); }
+  #app.touch #hud-bottom-left { top: calc(114px + var(--safe-t)); width: 178px; }
+  #app.touch #hud-bottom-right { left: calc(50% - 51px); right: auto; bottom: calc(8px + var(--safe-b)); transform: translateX(-50%); }
+  #app.touch #resource-bar { padding: 2px 3px; }
+  #app.touch .res { min-width: 34px; padding: 2px 4px; }
+  #app.touch .res span { font-size: 11px; }
+  #app.touch #btn-medkit { padding: 4px 6px; font-size: 11px; margin-left: 3px; }
+  #app.touch #look-zone { width: 62%; }
+  #app.touch #interact-prompt { bottom: 132px; max-width: 54vw; }
+  #app.touch #placement-bar { bottom: calc(10px + var(--safe-b)); width: min(560px, 60vw); }
+}
 

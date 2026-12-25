@@ -769,7 +769,9 @@ export class Game {
   updateCamera(dt) {
     const p = this.player, cam = this.camera, w = this.world; if (!p || !cam) return;
     const aiming = p.aiming && p.alive; const stats = p.getActiveStats(); const scope = aiming && stats.scopeZoom > 1;
-    const targetFov = aiming ? (scope ? 42 : 54) : 68;
+    // Portrait screens are tall and narrow: widen the view so the player can see sideways.
+    const portrait = (cam.aspect || 1.6) < 0.82;
+    const targetFov = aiming ? (scope ? (portrait ? 46 : 42) : (portrait ? 60 : 54)) : (portrait ? 80 : 68);
     cam.fov = lerp(cam.fov, targetFov, 1 - Math.exp(-11 * dt)); cam.updateProjectionMatrix();
     const yaw = p.yaw, pitch = clamp(p.pitch, -0.85, 0.85);
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
