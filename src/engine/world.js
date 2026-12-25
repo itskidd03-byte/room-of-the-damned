@@ -662,7 +662,7 @@ export class World {
     if (!door) return false;
     if (door.broken) return true;
     if (door.ownerId == null) return true;
-    if (actor && actor.id === door.ownerId) return true;
+    if (actor && (actor.id === door.ownerId || actor.team === 'player')) return true;
     return !!door.opened;
   }
 
@@ -675,7 +675,7 @@ export class World {
     if (this.barricades.length) {
       const bc = this.edgeBarricade(cellA, cellB);
       if (bc) {
-        const owner = actor && actor.id === bc.ownerId;
+        const owner = actor && (actor.id === bc.ownerId || actor.team === 'player');
         if (!owner && !(opts && opts.forPath)) return false;
       }
     }
@@ -705,7 +705,7 @@ export class World {
       if (s !== c && this.reg[s] !== myReg) { if (!this._boundaryOpen(c, s, actor)) return false; }
       else if (s !== c && this.barricades.length && this.reg[s] === 0) {
         const bc = this.edgeBarricade(c, s);
-        if (bc && !(actor && actor.id === bc.ownerId)) return false;
+        if (bc && !(actor && (actor.id === bc.ownerId || actor.team === 'player'))) return false;
       }
     }
     if (ignoreFurniture) return true;

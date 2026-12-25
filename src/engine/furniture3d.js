@@ -440,6 +440,23 @@ export function buildFurnitureMesh(type, level = 1, item = null) {
       fx.indicator = indicator(g, -0.58, 2.86, 0.3, 'ledGreen');
       break;
     }
+    case 'recruitment_desk': {
+      buildBenchBase(g, MATS.wood, 1.75, 0.95, 0.82);
+      P(g, BOX, MATS.woodDark, [0, 0.45, 0.42], [1.7, 0.62, 0.07]);
+      P(g, BOX, MATS.steelDark, [0, 1.55, 0.42], [1.3, 0.72, 0.07]);
+      P(g, BOX, flat('#e6d9a8', { roughness: 0.85 }), [0, 1.58, 0.38], [1.14, 0.52, 0.03]);
+      P(g, BOX, MATS.red, [0, 1.66, 0.363], [0.66, 0.06, 0.02]);
+      P(g, BOX, MATS.red, [0, 1.52, 0.363], [0.44, 0.05, 0.02]);
+      P(g, BOX, MATS.steelDark, [0, 1.57, 0.34], [0.02, 0.7, 0.06]);
+      for (const x of [-0.72, 0.72]) P(g, BOX, MATS.steel, [x, 1.92, 0.38], [0.05, 0.5, 0.05]);
+      P(g, BOX, MATS.gold, [0, 2.17, 0.38], [1.5, 0.05, 0.05]);
+      P(g, BOX, MATS.woodDark, [-0.48, 0.89, -0.1], [0.36, 0.08, 0.28], [0, 0.2, 0]);
+      P(g, BOX, MATS.white, [-0.48, 0.95, -0.1], [0.32, 0.02, 0.24], [0, 0.2, 0]);
+      P(g, BOX, MATS.steelLight, [0.42, 0.88, -0.12], [0.3, 0.04, 0.22]);
+      P(g, BOX, MATS.white, [0.42, 0.905, -0.12], [0.26, 0.015, 0.18]);
+      fx.indicator = indicator(g, 0.78, 1.55, -0.3, 'ledAmber');
+      break;
+    }
     case 'armorsmith_bench': {
       buildBenchBase(g, MATS.steel, 1.75, 0.95, 0.82);
       P(g, BOX, MATS.steelDark, [-0.45, 0.5, 0.2], [0.42, 0.42, 0.42]); P(g, BOX, MATS.steelDark, [-0.45, 0.26, 0.2], [0.54, 0.22, 0.54]);

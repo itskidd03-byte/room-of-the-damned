@@ -3,13 +3,13 @@
 import { DOOR_TIERS, FURNITURE_PROD, BENCH_TYPES, getDoorTier, scaleCost, roman } from './fortification.js';
 
 export const FURNITURE_ORDER = [
-  'bed', 'stove', 'storage', 'med_station', 'armor_stand', 'barricade', 'security', 'turret', 'trap',
+  'bed', 'stove', 'storage', 'med_station', 'armor_stand', 'recruitment_desk', 'barricade', 'security', 'turret', 'trap',
   'generator', 'computer', 'scrap_gen', 'gold_gen', 'processor', 'mining_rig', 'recycling_plant', 'data_gen', 'trade_terminal', 'fab_facility',
   'melee_bench', 'armory', 'mechanical_bench', 'foundry', 'fab_bench', 'electronics_bench', 'research_lab', 'armorsmith_bench',
   'medical_lab', 'chemical_bench', 'ammo_bench', 'recycling_bench', 'furniture_workshop', 'construction_desk',
 ];
 export const BUILD_CATEGORIES = [
-  { id: 'survival', name: 'Survival & Defence', types: ['bed', 'stove', 'storage', 'med_station', 'armor_stand', 'barricade', 'security', 'turret', 'trap'] },
+  { id: 'survival', name: 'Survival & Defence', types: ['bed', 'stove', 'storage', 'med_station', 'armor_stand', 'recruitment_desk', 'barricade', 'security', 'turret', 'trap'] },
   { id: 'production', name: 'Power & Production', types: ['generator', 'computer', 'scrap_gen', 'gold_gen', 'processor', 'mining_rig', 'recycling_plant', 'data_gen', 'trade_terminal', 'fab_facility'] },
   { id: 'bench', name: 'Workshops & Research', types: ['melee_bench', 'armory', 'mechanical_bench', 'foundry', 'fab_bench', 'electronics_bench', 'research_lab', 'armorsmith_bench', 'medical_lab', 'chemical_bench', 'ammo_bench', 'recycling_bench', 'furniture_workshop', 'construction_desk'] },
 ];
@@ -137,6 +137,19 @@ export const FURNITURE = {
       { stats: { maxHealth: 30, mealHeal: 30, fedTime: 65 }, text: 'Max health +30 · Meal heals 30 HP · Well Fed 65 s' },
     ],
   },
+  recruitment_desk: {
+    name: 'Recruitment Desk', icon: '🧑‍💼', power: 0, solid: true, radius: 0.95, action: 'Open Recruitment Desk',
+    desc: 'Hire workers and guards. Workers walk to an open bench or the Research Laboratory and collect or build for you. Guards stand in the hallway and shoot enemies.',
+    activeDesc: 'Open the Recruitment Desk to hire workers and guards. Upgrading the desk lets you hire more of them.',
+    cost: { gash: 90, gold: 35, electric: 12, mats: { scrap: 10, mech_parts: 2 } },
+    upgradeCosts: [{ gash: 80, gold: 30, electric: 20 }, { gash: 120, gold: 55, electric: 40 }],
+    baseStats: { workerCap: 2, guardCap: 2 },
+    levels: [
+      { stats: { workerCap: 2, guardCap: 2 }, text: 'Hire up to 2 workers and 2 guards' },
+      { stats: { workerCap: 4, guardCap: 4 }, text: 'Hire up to 4 workers and 4 guards' },
+      { stats: { workerCap: 8, guardCap: 8 }, text: 'Hire up to 8 workers and 8 guards' },
+    ],
+  },
   armor_stand: {
     name: 'Armor Stand', icon: '🛡', power: 0, solid: true, radius: 0.8, action: 'Don Armor',
     desc: 'A rack of plates and vests. Raises your armor cap and lets you strap on protection.',
@@ -213,6 +226,7 @@ const STAT_LABELS = {
   doorHpBonus: (v) => `Door +${Math.round(v)} HP`, roomDR: (v) => `Room damage −${Math.round(Math.min(0.75, v) * 100)}%`, repairHp: (v) => `Patch ${Math.round(v)} HP`, repairCooldown: (v) => `Patch cooldown ${v.toFixed(1)} s`,
   maxHealth: (v) => `Max health +${Math.round(v)}`, mealHeal: (v) => `Meal heals ${Math.round(v)} HP`, fedTime: (v) => `Well Fed ${Math.round(v)} s`,
   armorCap: (v) => `Armor cap +${Math.round(v)}`, donArmor: (v) => `Don armour +${Math.round(v)}`, donCooldown: (v) => `Don cooldown ${v.toFixed(1)} s`,
+  workerCap: (v) => `Workers ${Math.round(v)}`, guardCap: (v) => `Guards ${Math.round(v)}`,
   buildDiscount: (v) => `Build discount ${Math.round(Math.min(0.6, v) * 100)}%`, wallDiscount: (v) => `Fortify discount ${Math.round(Math.min(0.65, v) * 100)}%`,
   researchBonus: (v) => `Research bonus +${Math.round(v * 100)}%`,
 };

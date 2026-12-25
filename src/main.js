@@ -100,13 +100,14 @@ const app = {
       resourceDensity: Number.isFinite(+opts.resourceDensity) ? +opts.resourceDensity : (Number.isFinite(+profile.settings.resourceDensity) ? +profile.settings.resourceDensity : 1),
       trapDensity: Number.isFinite(+opts.trapDensity) ? +opts.trapDensity : (Number.isFinite(+profile.settings.trapDensity) ? +profile.settings.trapDensity : 1),
       mix: opts.mix || profile.settings.mix || { easy: 0.35, normal: 0.4, veteran: 0.25 },
+      oneLife: opts.oneLife !== undefined ? !!opts.oneLife : profile.settings.oneLife === true,
     };
     o.npcCount = clamp(o.npcCount, 2, 14);
     profile.appearance.name = String(profile.appearance.name || '').trim().slice(0, 16) || 'Rook';
     profile.settings.lastMap = o.mapId; profile.settings.difficulty = o.difficulty; profile.settings.speed = o.speed;
     profile.settings.bloodHunt = o.bloodHunt; profile.settings.npcCount = o.npcCount;
     profile.settings.mapSize = o.mapSize; profile.settings.roomSize = o.roomSize; profile.settings.resourceDensity = o.resourceDensity;
-    profile.settings.trapDensity = o.trapDensity; profile.settings.mix = { ...o.mix };
+    profile.settings.trapDensity = o.trapDensity; profile.settings.mix = { ...o.mix }; profile.settings.oneLife = o.oneLife;
     saveProfile(profile);
     this.lastOpts = { ...o };
     if (hud.isModalOpen()) hud.forceCloseModal();

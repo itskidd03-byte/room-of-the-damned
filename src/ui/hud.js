@@ -43,7 +43,7 @@ export class HUD {
       <div class="bar-row"><span class="bar-ico hp">✚</span><div class="bar hp"><i id="hud-hp-fill"></i></div><span id="hud-hp-text" class="bar-num">100</span></div>
       <div class="bar-row"><span class="bar-ico armor">⛨</span><div class="bar armor"><i id="hud-armor-fill"></i></div><span id="hud-armor-text" class="bar-num">0</span></div>
       <div class="bar-row"><span class="bar-ico st">⚡</span><div class="bar stamina"><i id="hud-stamina-fill"></i></div><span id="hud-stamina-text" class="bar-num">100</span></div>
-      <div class="hud-tags"><span id="hud-stance">STANDING</span><span id="hud-injury" class="hidden">LIMPING</span><span id="hud-weight">0 / 26 kg</span><span id="hud-fed" class="hidden">WELL FED</span></div>
+      <div class="hud-tags"><span id="hud-stance">STANDING</span><span id="hud-injury" class="hidden">LIMPING</span><span id="hud-weight">0 / 26 kg</span><span id="hud-fed" class="hidden">WELL FED</span><span id="hud-lives">♥ 3 LIVES</span></div>
     </div>
     <div id="stealth-panel" class="hud-panel">
       <div class="meter"><span class="m-ico">👁</span><div class="bar eye"><i id="hud-eye-fill"></i></div><span id="hud-eye-text">HIDDEN</span></div>
@@ -295,6 +295,9 @@ export class HUD {
       case 'base-expand': { const res = g.expandBase(Number(d.id)); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); this.refreshModal(); break; }
       case 'hall-place': { const res = g.startHallPlacement(d.kind, d.type); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); break; }
       case 'turret-repair': { const item = g.playerRoom?.furniture.find(f => f.id === d.id); if (item) run(g.repairTurret(item)); break; }
+      case 'hire': { const res = g.hireStaff(d.kind); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); this.refreshModal(); break; }
+      case 'armour-self': run(g.armourSelf()); break;
+      case 'armour-guards': run(g.armourGuards()); break;
       case 'idle-tap': {
         const r = g.tapComputer();
         if (r && r.ok) {
@@ -345,7 +348,7 @@ export class HUD {
     if (name === 'room') {
       const g = this.game, room = g.playerRoom;
       let tab = data.tab === 'melee_bench' ? 'melee' : (data.tab || 'room');
-      const needs = { melee: 'melee_bench', armory: 'armory', medical: 'med_station' };
+      const needs = { melee: 'melee_bench', armory: 'armory', medical: 'med_station', staff: 'recruitment_desk' };
       const benchTab = BENCH_TYPES.includes(tab) && tab !== 'armory';
       if (tab !== 'room' && tab !== 'fortify' && !needs[tab] && !benchTab) tab = 'room';
       if (needs[tab] && !room?.furniture.some(f => f.type === needs[tab])) tab = 'room';
@@ -567,6 +570,7 @@ export class HUD {
     if (owned.has('melee_bench')) tabs.push({ id: 'melee', label: 'MELEE BENCH', icon: '🔨' });
     if (owned.has('armory')) tabs.push({ id: 'armory', label: 'ARMORY', icon: '🔫' });
     if (owned.has('med_station')) tabs.push({ id: 'medical', label: 'MEDICAL BAY', icon: '🩹' });
+    if (owned.has('recruitment_desk')) tabs.push({ id: 'staff', label: 'RECRUITMENT', icon: '🧑‍💼' });
     for (const bt of BENCH_TYPES) { if (owned.has(bt)) tabs.push({ id: bt, label: FURNITURE[bt].name.toUpperCase(), icon: FURNITURE[bt].icon }); }
     const tabBar = tabs.map(t => `<button class="tab-btn ${md.tab === t.id ? 'on' : ''}" data-action="room-tab" data-tab="${t.id}">${t.icon} ${t.label}</button>`).join('');
 
@@ -575,6 +579,7 @@ export class HUD {
     else if (md.tab === 'melee') body = this._meleeTab(room, p, res, buffs, fx);
     else if (md.tab === 'armory') body = this._armoryTab(room, p, res, buffs, fx);
     else if (md.tab === 'medical') body = this._medicalTab(room, p, res, buffs, fx);
+    else if (md.tab === 'staff') body = this._staffTab(room, p, res);
     else if (md.tab !== 'room' && owned.has(md.tab)) body = this._benchTab(md.tab, room, p, res, buffs, fx);
     else if (md.tab !== 'room') body = this._roomTab(room, p, res, buffs, fx, md);
     else body = this._roomTab(room, p, res, buffs, fx, md);
@@ -586,6 +591,28 @@ export class HUD {
       <div class="room-top">${this._resStrip(res, `<span class="res-pill door-pill ${door?.broken ? 'bad' : ''}">🚪 ${dtier ? dtier.name.toUpperCase() : 'DOOR'} <b>${door ? `${Math.ceil(door.hp)}/${door.maxHp}` : '—'}</b>${door?.broken ? ' · BREACHED' : ''}</span><div class="door-prog"><div class="bar thin"><i style="width:${doorPct}%"></i></div></div>`, p)}</div>
       <div class="tab-bar">${tabBar}</div>
       ${body}`, { backdropClose: true });
+  }
+
+  _staffTab(room, p, res) {
+    const g = this.game; const caps = g.staffCaps(); const staff = (g.staff || []).filter(s => s.alive);
+    const workers = staff.filter(s => s.kind === 'worker'); const guards = staff.filter(s => s.kind === 'guard');
+    const desk = room.furniture.find(f => f.type === 'recruitment_desk');
+    const card = (kind, title, icon, desc, list, cap) => {
+      const cost = g.staffCost(kind); const afford = g.canPay(cost); const full = list.length >= cap;
+      return `<div class="side-card">
+        <div class="side-card-head"><span>${icon} ${title}</span><span class="tag ${full ? 'bad' : 'info'}">${list.length} / ${cap}</span></div>
+        <p class="hint-p">${desc}</p>
+        <div class="btn-row"><button class="btn btn-primary btn-sm" data-action="hire" data-kind="${kind}" ${(full || !afford) ? 'disabled' : ''}>HIRE ${kind === 'worker' ? 'WORKER' : 'GUARD'} · ${fullCostText(cost)}</button></div>
+        ${full ? '<small class="hint-p warn">Desk is full. Upgrade the Recruitment Desk for more staff.</small>' : !afford ? '<small class="hint-p">Not enough resources. Each crew member makes the next hire cost more.</small>' : ''}
+        ${list.length ? `<ul class="buff-list">${list.map(s => `<li><b>${escapeHtml(s.name)}</b> — ${escapeHtml(s.status || '')}${s.kind === 'guard' ? ` · armour ${Math.round(s.armor || 0)}/${s.maxArmor}` : ''}</li>`).join('')}</ul>` : '<p class="hint-p">Nobody hired yet.</p>'}
+      </div>`;
+    };
+    return `<div class="bench-banner"><span class="detail-ico">🧑‍💼</span><div><b>RECRUITMENT DESK · ${desk ? furnitureTierName('recruitment_desk', desk.level).toUpperCase() : 'MK I'}</b><small>Workers walk to an open bench or the Research Laboratory, then collect or build for you. Guards stand in the hallway near your door and shoot enemies. You pay for materials they use.</small></div></div>
+      <div class="med-grid">
+        ${card('worker', 'WORKERS', '🛠', 'Workers pick a free bench or the Research Laboratory. They craft affordable recipes, or collect research data, and put the results straight into your pack.', workers, caps.workerCap)}
+        ${card('guard', 'GUARDS', '🛡', 'Guards hold the hallway near your room door and shoot any enemy they see. Enemies can shoot them back.', guards, caps.guardCap)}
+      </div>
+      <p class="hint-p">Armour yourself and your guards at the Firearms Armory tab. Recruit more staff by upgrading the Recruitment Desk in the ROOM tab.</p>`;
   }
 
   _roomTab(room, p, res, buffs, fx, md) {
@@ -1062,6 +1089,7 @@ export class HUD {
     }).join('');
 
     return `${benchNote}
+      ${this._armourSection(p)}
       <h3 class="sec-title">ACTIVE FIREARM</h3>
       ${this._activeWeaponHeader(p, 'armory', res)}
       <h3 class="sec-title">MODIFICATIONS <small>fit attachments to the active firearm</small></h3>
@@ -1070,6 +1098,33 @@ export class HUD {
       <div class="ammo-list">${ammoRows}</div>
       <h3 class="sec-title">CRAFT FIREARMS <small>all rarities listed; higher tiers need an upgraded armory</small></h3>
       <div class="recipe-list">${recipes.map(d => this._recipeCard(d, 'armory', res, buffs, fx)).join('')}</div>`;
+  }
+
+  _armourSection(p) {
+    const g = this.game;
+    const selfCost = g.armourSelfCost(); const selfFull = (p.armor || 0) >= p.maxArmor - 0.5;
+    const guardCost = g.armourGuardsCost();
+    const guards = (g.staff || []).filter(s => s.alive && s.kind === 'guard');
+    const need = guards.filter(s => (s.armor || 0) < s.maxArmor - 0.5).length;
+    let guardNote = '';
+    if (!guards.length) guardNote = '<small class="hint-p">No guards hired yet. Hire guards at the Recruitment Desk.</small>';
+    else if (!need) guardNote = '<small class="hint-p">All guards are fully armoured.</small>';
+    else if (guardCost && !g.canPay(guardCost)) guardNote = '<small class="hint-p">Not enough resources.</small>';
+    return `<h3 class="sec-title">ARMOUR STATION <small>strap plates on yourself and your guards</small></h3>
+      <div class="med-grid">
+        <div class="side-card">
+          <div class="side-card-head"><span>🛡 ARMOUR YOURSELF</span><span class="tag info">${Math.round(p.armor || 0)} / ${Math.round(p.maxArmor || 50)}</span></div>
+          <p class="hint-p">Adds 25 armour. Armour absorbs 65% of incoming damage until it breaks.</p>
+          <div class="med-craft"><span class="recipe-cost">${fullCostText(selfCost)} → +25 ARMOUR</span><button class="btn btn-primary btn-sm" data-action="armour-self" ${(selfFull || !g.canPay(selfCost)) ? 'disabled' : ''}>ARMOUR ME</button></div>
+          ${selfFull ? '<small class="hint-p">Your armour is full.</small>' : !g.canPay(selfCost) ? '<small class="hint-p">Not enough resources.</small>' : ''}
+        </div>
+        <div class="side-card">
+          <div class="side-card-head"><span>⛨ ARMOUR YOUR GUARDS</span><span class="tag info">${guards.length} GUARD${guards.length === 1 ? '' : 'S'}</span></div>
+          <p class="hint-p">Adds 25 armour to each guard who needs it. Armoured guards wear heavier plates.</p>
+          <div class="med-craft"><span class="recipe-cost">${guardCost ? `${fullCostText(guardCost)} → +25 FOR ${need} GUARD${need === 1 ? '' : 'S'}` : '—'}</span><button class="btn btn-primary btn-sm" data-action="armour-guards" ${(!guardCost || !g.canPay(guardCost)) ? 'disabled' : ''}>ARMOUR GUARDS</button></div>
+          ${guardNote}
+        </div>
+      </div>`;
   }
 
   _medicalTab(room, p, res, buffs, fx) {
@@ -1109,7 +1164,7 @@ export class HUD {
       <div class="death-head">
         <span class="death-kicker">${escapeHtml(d.map?.name?.toUpperCase() || '')} · PHASE ${d.phase || 1} · ${escapeHtml(d.map?.subtitle?.toUpperCase() || '')}</span>
         <h1>YOU ARE DEAD</h1>
-        <p>${escapeHtml(d.killer || 'The building')} eliminated you. You placed <b>#${d.placement || total}</b> of ${total} survivors. One life — no second chances.</p>
+        <p>${escapeHtml(d.killer || 'The building')} eliminated you. You placed <b>#${d.placement || total}</b> of ${total} survivors. ${(d.lives || 1) > 1 ? `You used all ${d.lives} lives.` : 'One life — no second chances.'}</p>
       </div>
       <div class="stat-grid">
         ${statCard('SURVIVED', fmtTime(d.time || 0))}${statCard('ELIMINATIONS', s.kills)}${statCard('HEADSHOTS', s.headshots)}${statCard('ACCURACY', acc + '%')}
@@ -1171,6 +1226,8 @@ export class HUD {
     this.el('hud-injury')?.classList.toggle('hidden', !(p.legHurt > 0 && !p.downed));
     const wt = p.currentWeight(), cap = p.carryCap();
     this.txt('hud-weight', `${wt.toFixed(1)} / ${cap} kg`); this.cls('hud-weight', 'over', wt > cap);
+    const livesL = g.livesLeft ?? 1, livesMax = g.maxLives ?? 1;
+    this.txt('hud-lives', `♥ ${livesL} ${livesL === 1 ? 'LIFE' : 'LIVES'}${livesMax > 1 ? ` / ${livesMax}` : ''}`); this.cls('hud-lives', 'low', livesL <= 1);
     const fed = now < p.fedUntil; this.el('hud-fed')?.classList.toggle('hidden', !fed); if (fed) this.txt('hud-fed', `WELL FED ${Math.ceil(p.fedUntil - now)}s`);
 
     // --- room tag

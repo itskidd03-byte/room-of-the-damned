@@ -1094,3 +1094,7 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 /* Touch AIM toggle: stays lit while aim is on */
 .tbtn.on { background: radial-gradient(circle at 50% 35%, rgba(126, 214, 236, 0.92), rgba(22, 78, 98, 0.94)); border-color: #c4f3ff; color: #fff; box-shadow: 0 0 0 2px rgba(127, 224, 205, 0.45), 0 5px 16px -4px #000, inset 0 1px 0 rgba(255, 255, 255, 0.25); }
 .tbtn.on:active { transform: scale(0.96); }
+
+/* match HUD: lives left */
+#hud-lives { color: #ffb3a8; }
+#hud-lives.low { color: #ff5a4a; font-weight: 700; }

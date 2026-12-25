@@ -13,6 +13,7 @@ import { rollLoot, lootSummary, rollCorpseLoot, containerName } from './loot.js'
 import { WEAPONS, WEAPON_LIST, getWeaponStats, RARITY, AMMO, weaponDisplayName, ATTACHMENTS, CATEGORY_NAMES, makeWeapon, TRAITS, setWeaponRarity } from '../data/weapons.js';
 import { clamp, rand, randInt, pick, shuffle, fmtTime, canAfford, payCost, discountCost, costText, lerp, dist2 } from '../systems/util.js';
 import { buildFurnitureMesh } from '../engine/furniture3d.js';
+import { buildWeaponMesh } from '../engine/weapons3d.js';
 import { sound } from '../systems/audio.js';
 import { saveProfile } from '../systems/profile.js';
 import { IDLE_UPGRADES, idleUpgradeCost, idleRates, CURRENCY_KEYS as IDLE_CURRENCY_KEYS } from '../data/idle.js';
@@ -56,6 +57,7 @@ export class Game {
     this.placement = null; this.ghost = null; this.ghostMats = [];
     this.playerIntel = createIntel(); this._intelAt = 0; this.baseTier = 1; this.mapConfig = {}; this.resourceMult = 1;
     this.hallTraps = []; this.maxBarricades = 6; this.maxHallTraps = 8; this._expandSeq = 1;
+    this.staff = []; this.maxLives = 3; this.livesLeft = 3; this._staffSeq = 0; this._staffNames = { worker: 0, guard: 0 };
   }
 
   computeAllSkillFx() {
@@ -86,6 +88,9 @@ export class Game {
     this.quality = settings.quality || 'high';
     this.mapDef = MAP_BY_ID[opts.mapId] || MAP_BY_ID[settings.lastMap] || MAPS[0];
     this.difficulty = DIFFICULTIES[opts.difficulty || settings.difficulty] || DIFFICULTIES.survivor;
+    // Lives: Easy gives 5, other modes give 3, One Life mode gives 1.
+    const oneLife = opts.oneLife !== undefined ? !!opts.oneLife : settings.oneLife === true;
+    this.maxLives = oneLife ? 1 : Math.max(1, this.difficulty.lives || 3); this.livesLeft = this.maxLives;
     // ----- match configuration: map size, room size, loot density, hall defense density, AI mix -----
     const cfg = {
       mapSize: MAP_SIZES[opts.mapSize || settings.mapSize] ? (opts.mapSize || settings.mapSize) : 'medium',
@@ -98,7 +103,7 @@ export class Game {
     const mix = normalizeMix(opts.mix || settings.mix);
     const maxN = sizeDef.maxNpcs || 8;
     const nc = clamp(Math.round(opts.npcCount ?? this.difficulty.npcs), 2, maxN);
-    this.matchOpts = { speed: opts.speed || settings.speed || 'normal', bloodHunt: opts.bloodHunt !== undefined ? !!opts.bloodHunt : settings.bloodHunt !== false, npcCount: nc, mapSize: cfg.mapSize, roomSize: cfg.roomSize, resourceDensity: this.resourceMult, trapDensity, mix, difficulty: this.difficulty.id };
+    this.matchOpts = { speed: opts.speed || settings.speed || 'normal', bloodHunt: opts.bloodHunt !== undefined ? !!opts.bloodHunt : settings.bloodHunt !== false, npcCount: nc, mapSize: cfg.mapSize, roomSize: cfg.roomSize, resourceDensity: this.resourceMult, trapDensity, mix, difficulty: this.difficulty.id, oneLife, lives: this.maxLives };
     this.baseTier = 1; this.playerIntel = createIntel(); this._intelAt = 0; this.trapDensity = trapDensity;
     this.skillFx = this.computeAllSkillFx();
     this.profile.research = this.profile.research || { unlocked: [] };
@@ -244,7 +249,7 @@ export class Game {
     this.updateCamera(1);
     this.updateFlashlight();
     sound.startAmbient();
-    this.emitFeed(`${this.matchOpts.npcCount} survivors. One life. Last one standing wins.`, 'info');
+    this.emitFeed(`${this.matchOpts.npcCount} survivors. ${this.maxLives > 1 ? `You have ${this.maxLives} lives.` : 'One life.'} Last one standing wins.`, 'info');
     this.emitFeed(`Phase 1 — Survival. ${PHASE_DEFS[0].desc}`, 'phase');
     saveProfile(this.profile);
   }
@@ -252,6 +257,7 @@ export class Game {
   cleanup() {
     if (this.flashlight) { try { this.scene?.remove(this.flashlight); this.scene?.remove(this.flashlight.target); } catch (e) { /* ignore */ } }
     this.flashlight = null; this.world = null; this.scene = null; this.player = null; this.playerRoom = null; this.npcs = []; this.fx = null;
+    this.staff = []; this._staffNames = { worker: 0, guard: 0 };
     this.placement = null; this.ghost = null; this.ghostMats = [];
   }
 
@@ -712,6 +718,7 @@ export class Game {
     this.updateProduction(dt);
     this.updateComputer(dt);
     this.updateAutoDefenses(dt);
+    this.updateStaff(dt);
     this.updateExpansions();
     this.updateHallTraps(dt);
     this.updateIntel(dt);
@@ -957,6 +964,7 @@ export class Game {
     const p = this.player, fx = this.skillFx, buffs = this.ownBuffs || {}, now = this.time, def = FURNITURE[item.type];
     if (!room || room.id !== this.playerRoom?.id) return;
     const powered = this.playerRoom.powered || {};
+    if (item.type === 'recruitment_desk') { this.ui?.open('room', { tab: 'staff', itemId: item.id }); sound.play('ui'); return; }
     if (item.type === 'generator') {
       if (item.sabotaged) {
         const cost = { gash: 22, gold: 8, electric: 4 };
@@ -1278,7 +1286,14 @@ export class Game {
     this.pay(cost);
     const st = furnitureStats(benchType, bench.level);
     const yMult = Math.max(1, (st.yieldMult || 1)) * (1 + Math.max(0, this.ownBuffs.prodBonus || 0));
-    const out = recipe.out; let msg = '';
+    const msg = this.applyBenchOutput(recipe.out, yMult);
+    sound.play('craft'); this.notify(`${recipe.name}: ${msg}`, 'good');
+    this.stats.itemsCrafted++; this.onPlayerAction('craft'); this.hud?.resourceFlash?.();
+    return { ok: true, msg };
+  }
+  /** Give a bench recipe's output to the player. Shared by manual crafting and workers. */
+  applyBenchOutput(out, yMult = 1) {
+    const p = this.player; let msg = '';
     const add = (s) => { if (s) msg += `${msg ? ' · ' : ''}${s}`; };
     if (out.gash) { const n = Math.max(1, Math.round(out.gash * yMult)); p.resources.gash += n; add(`+${n} GASH`); }
     if (out.gold) { const n = Math.max(1, Math.round(out.gold * yMult)); p.resources.gold += n; add(`+${n} GOLD`); }
@@ -1288,9 +1303,7 @@ export class Game {
     for (const [a, n] of Object.entries(out.ammo || {})) { const q = Math.max(1, Math.round(n * yMult)); p.addAmmo(a, q); add(`+${q} ${a}`); }
     if (out.medkits) { const q = Math.max(1, Math.round(out.medkits * yMult)); p.medkits += q; add(`+${q} MEDKIT${q > 1 ? 'S' : ''}`); }
     if (out.armor) { const q = Math.max(1, Math.round(out.armor * yMult)); p.armor = Math.min(p.maxArmor, (p.armor || 0) + q); add(`+${q} ARMOUR`); }
-    sound.play('craft'); this.notify(`${recipe.name}: ${msg}`, 'good');
-    this.stats.itemsCrafted++; this.onPlayerAction('craft'); this.hud?.resourceFlash?.();
-    return { ok: true, msg };
+    return msg;
   }
   researchGate(id) {
     const node = RESEARCH_BY_ID[id]; if (!node) return 'Unknown research.';
@@ -1433,7 +1446,10 @@ export class Game {
     let best = null;
     const ox = origin.x, oy = origin.y, oz = origin.z;
     const dx = dir.x, dy = dir.y, dz = dir.z;
-    for (const a of this.getActors()) {
+    const actors = this.getActors();
+    // guards can be hit by enemy fire; the player's own shots ignore friendly crew
+    for (const s of this.staff) if (s.alive && s.kind === 'guard' && excludeId !== 'player') actors.push(s);
+    for (const a of actors) {
       if (a.id === excludeId) continue;
       const stance = a.stance || 'stand'; const height = a.height || (a.id === 'player' ? 1.78 : 1.78);
       let by = 0.99, br = 0.42, hy = height - 0.14, hr = 0.19;
@@ -1538,6 +1554,7 @@ export class Game {
     const isPlayerTarget = target === this.player;
     if (isPlayerTarget) {
       if (this.state !== 'playing') return 0;
+      if (this.time < (this.player.invulnerableUntil || 0)) return 0;
       if (this.player.inOwnRoom) dmg *= 1 - Math.min(0.55, (this.ownBuffs?.roomDR || 0) + Math.max(0, this.skillFx.roomDR || 0) + Math.max(0, this.skillFx.homeDR || 0));
       if (opts.trap) dmg *= 1 - clamp(this.skillFx.trapResist || 0, 0, 0.6);
     } else {
@@ -1560,6 +1577,12 @@ export class Game {
         else this.player.goDown(source, opts);
       }
     } else {
+      if (target.kind === 'guard' || target.kind === 'worker') {
+        // hired crew: armour absorbs damage above, then health decides if they fall
+        target.hurtT = 0.4;
+        if (target.health <= 0) this.killStaff(target, source);
+        return dmg;
+      }
       target.onDamaged?.(typeof source === 'string' ? (sid === 'player' ? this.player : null) : source, this.time);
       target.lastDamagedBy = sid;
       if (sid === 'player') {
@@ -1639,6 +1662,23 @@ export class Game {
     const p = this.player; if (!p.alive) return;
     const label = this._sname(source, 'Unknown');
     if (this.placement) this.cancelPlacement(true);
+    // Lives: spend one life and respawn in your own room while lives remain.
+    if ((this.livesLeft || 1) > 1) {
+      this.livesLeft -= 1;
+      p.alive = true; p.downed = false; p.ch.dead = false; p.health = p.maxHealth; p.bleedOut = 0; p.hurtT = 0; p.legHurt = 0;
+      p.stance = 'stand'; p.aiming = false; p.sprinting = false; p.search = null; p.cancelRest(); p.executing = null; p.execT = 0; p.vault = null;
+      p.stamina = p.maxStamina; p.invulnerableUntil = this.time + 3; p.interact = null;
+      const room = this.playerRoom;
+      if (room) {
+        const s = this.world.roomLocal(room, 0, room.depth * 0.52);
+        p.x = s.x; p.z = s.z; p.yaw = room.baseYaw; p.faceYaw = room.baseYaw; p.pitch = -0.05; p.roomId = room.id; p.inOwnRoom = true;
+        this._camInit = false;
+      }
+      this.emitFeed(`${label} killed you — life ${this.livesLeft} of ${this.maxLives} remains.`, 'base');
+      this.notify(`You died. ${this.livesLeft} ${this.livesLeft === 1 ? 'life' : 'lives'} left. Respawned in your room.`, 'bad', 4200);
+      sound.play('heal', { volume: 0.7 }); this.hud?.resourceFlash?.();
+      return;
+    }
     p.alive = false; p.health = 0; p.ch.dead = true; p.stance = 'stand'; p.aiming = false; p.sprinting = false; p.search = null; p.cancelRest();
     p.downed = false; p.executing = null; p.execT = 0; p.vault = null;
     this.state = 'dead'; this.deathTime = this.time; this.killerName = label; this.input.clear();
@@ -1654,7 +1694,7 @@ export class Game {
     const living = this.npcs.filter(n => n.alive).sort((a, b) => (b.kills - a.kills) || (b.health - a.health));
     return {
       killer: this.killerName, placement: this.deathPlacement, time: this.deathTime, map: this.mapDef, phase: this.phase,
-      stats: this.stats, player: this.player, living: living.map(n => ({ name: n.name, alive: n.alive, kills: n.kills, health: n.health, personality: n.personality.name })),
+      lives: this.maxLives, stats: this.stats, player: this.player, living: living.map(n => ({ name: n.name, alive: n.alive, kills: n.kills, health: n.health, personality: n.personality.name })),
     };
   }
 
@@ -2228,6 +2268,313 @@ export class Game {
       this.addNoise(s.x, s.z, 10, isOwn ? 'player' : 'defense', 'trap');
       break;
     }
+  }
+
+  // ============================================================ HIRED STAFF: WORKERS & GUARDS
+  staffCaps() {
+    let workerCap = 0, guardCap = 0;
+    for (const r of this.baseRooms('player')) for (const it of r.furniture) {
+      if (it.type !== 'recruitment_desk') continue;
+      const st = furnitureStats('recruitment_desk', it.level);
+      workerCap += st.workerCap || 0; guardCap += st.guardCap || 0;
+    }
+    return { workerCap: Math.max(0, Math.round(workerCap)), guardCap: Math.max(0, Math.round(guardCap)) };
+  }
+  staffCount(kind) { return this.staff.filter(s => s.alive && s.kind === kind).length; }
+  /** Cost of the next hire. Each living crew member of that kind makes the next one 25% more expensive. */
+  staffCost(kind) {
+    const base = kind === 'guard' ? { gash: 80, gold: 35, electric: 8, mats: { ammo_parts: 2 } } : { gash: 60, gold: 20, mats: { scrap: 4 } };
+    return scaleCost(base, 1 + this.staffCount(kind) * 0.25);
+  }
+  hireStaff(kind) {
+    const isGuard = kind === 'guard'; const caps = this.staffCaps();
+    if (caps.workerCap <= 0 && caps.guardCap <= 0) return { ok: false, msg: 'Build a Recruitment Desk first.' };
+    const cap = isGuard ? caps.guardCap : caps.workerCap;
+    const have = this.staffCount(isGuard ? 'guard' : 'worker');
+    if (have >= cap) return { ok: false, msg: `Recruitment Desk is full (${have}/${cap}). Upgrade the desk for more staff.` };
+    const cost = this.staffCost(isGuard ? 'guard' : 'worker');
+    if (!this.canPay(cost)) { sound.play('deny'); return { ok: false, msg: `Not enough resources. Need ${costToText(cost)}.` }; }
+    this.pay(cost);
+    const s = this.spawnStaff(isGuard ? 'guard' : 'worker');
+    if (!s) return { ok: false, msg: 'Cannot hire right now.' };
+    sound.play('upgrade');
+    this.notify(isGuard ? `${s.name} hired — posted in the hallway to shoot enemies.` : `${s.name} hired — going to an open bench.`, 'good');
+    this.emitFeed(`${s.name} joined your crew.`, 'base');
+    return { ok: true, staff: s };
+  }
+  spawnStaff(kind) {
+    const room = this.playerRoom, w = this.world; if (!room || !w) return null;
+    const isGuard = kind === 'guard';
+    this._staffNames = this._staffNames || { worker: 0, guard: 0 };
+    this._staffNames[kind] = (this._staffNames[kind] || 0) + 1;
+    const name = `${isGuard ? 'Guard' : 'Worker'} ${this._staffNames[kind]}`;
+    const look = isGuard
+      ? { top: 'tactical', clothColor: 'navy', pantsColor: 'black', armor: 'none', backpack: 'tactical', mask: 'none', headgear: 'helmet', skin: 'tan', hairStyle: 'Buzz Cut', hairColor: 'black', facialHair: 'Clean Shaven', gloves: 'tactical', boots: 'black' }
+      : { top: 'flannel', clothColor: 'olive', pantsColor: 'khaki', armor: 'none', backpack: 'none', mask: 'none', headgear: 'cap', skin: 'brown', hairStyle: 'Short Crop', hairColor: 'brown', facialHair: 'Clean Shaven', gloves: 'leather', boots: 'brown' };
+    const s = {
+      id: 'staff' + (++this._staffSeq), kind, name, team: 'player', friendly: true, alive: true, stance: 'stand', height: 1.8,
+      health: isGuard ? 90 : 50, maxHealth: isGuard ? 90 : 50, armor: 0, maxArmor: isGuard ? 60 : 0, hurtT: 0,
+      x: 0, z: 0, faceYaw: room.baseYaw, walkSpeed: 0, path: null, pathIdx: 0, pathGoal: null, stuckT: 0, thinkAt: 0, repathAt: 0, workAt: 0, arriveAt: 0,
+      fireAt: 0, shots: 0, targetId: null, benchId: null, status: isGuard ? 'On guard' : 'Looking for a bench', look, ch: null,
+    };
+    if (isGuard) {
+      const post = this.guardPost();
+      s.x = post.x; s.z = post.z; s.faceYaw = post.yaw;
+    } else {
+      const desk = room.furniture.find(f => f.type === 'recruitment_desk');
+      const dp = desk ? w.furniturePos(room, desk) : w.roomLocal(room, 0, room.depth * 0.52);
+      let sx = dp.x, sz = dp.z + 0.9;
+      if (!w.canStandAt(sx, sz, s, 0.34, true)) { const c = w.roomLocal(room, 0, room.depth * 0.52); sx = c.x; sz = c.z; }
+      s.x = sx; s.z = sz; s.faceYaw = room.baseYaw;
+    }
+    s.ch = buildCharacter(look);
+    if (isGuard) { setCharacterWeapon(s.ch, buildWeaponMesh(makeWeapon('pistol', 1))); s.ch.weaponWeight = 1; }
+    s.ch.root.position.set(s.x, 0, s.z); s.ch.root.rotation.y = s.faceYaw;
+    if (this.quality === 'high') s.ch.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    this.scene.add(s.ch.root);
+    this.staff.push(s);
+    if (!isGuard) this.ensureWorkerBench(s);
+    return s;
+  }
+  killStaff(s, source) {
+    if (!s || !s.alive) return;
+    s.alive = false; s.health = 0;
+    if (s.ch) { s.ch.dead = true; if (this.scene) this.scene.remove(s.ch.root); }
+    const label = this._sname(source, 'Unknown');
+    this.emitFeed(`${s.name} was killed by ${label}.`, 'warn');
+    this.notify(`${s.name} was killed. Hire a replacement at the Recruitment Desk.`, 'bad');
+  }
+  /** Hallway post near your room door, different for each guard. */
+  guardPost() {
+    const w = this.world, room = this.playerRoom; if (!w || !room) return { x: 0, z: 0, yaw: 0 };
+    const dp = w.roomDoorOutsidePoint(room);
+    const taken = new Set(this.staff.filter(s => s.alive && s.kind === 'guard').map(s => w.cellAt(s.x, s.z)));
+    let best = null, bd = Infinity;
+    for (let c = 0; c < w.reg.length; c++) {
+      if (w.reg[c] !== 0 || taken.has(c)) continue;
+      if (w.trapAtCell && w.trapAtCell(c)) continue;
+      if (w.barricades.some(b => !b.broken && (b.a === c || b.b === c))) continue;
+      const cell = w.cellCenter(c); const d = Math.hypot(cell.x - dp.x, cell.z - dp.z);
+      if (d > 8.5) continue;
+      if (d < bd) { bd = d; best = { x: cell.x, z: cell.z }; }
+    }
+    if (!best) best = { x: dp.x, z: dp.z };
+    const dx = best.x - room.doorInfo.mid.x, dz = best.z - room.doorInfo.mid.z;
+    return { x: best.x, z: best.z, yaw: Math.atan2(-dx, -dz) };
+  }
+  baseFurniture() {
+    const out = [];
+    for (const r of this.baseRooms('player')) for (const f of r.furniture) out.push({ room: r, item: f });
+    return out;
+  }
+  benchHasWork(entry) {
+    if (!entry) return false;
+    const { room, item } = entry; const def = FURNITURE[item.type];
+    if (!def || !def.bench || item.on === false || item.sabotaged) return false;
+    if (def.power > 0 && !(room.powered?.[item.id])) return false;
+    if (item.type === 'research_lab') return (item.stock || 0) >= 1 || (room.powered?.[item.id] !== false);
+    const disc = clamp(Math.max(0, this.skillFx.craftDiscount || 0), 0, 0.5);
+    return (BENCH_RECIPES[item.type] || []).some(r => !(r.research && !this.hasResearch(r.research)) && this.canPay(discountCostFull(r.cost, disc)));
+  }
+  /** Pick a free bench / research station for a worker and walk them to it. */
+  ensureWorkerBench(s) {
+    const w = this.world; if (!w) return;
+    const all = this.baseFurniture();
+    const taken = new Set(this.staff.filter(x => x.alive && x !== s && x.kind === 'worker' && x.benchId).map(x => x.benchId));
+    let cur = all.find(({ item }) => item.id === s.benchId);
+    if (cur && (taken.has(cur.item.id) || cur.item.on === false || cur.item.sabotaged)) cur = null;
+    if (!cur) {
+      const cand = all.filter(({ item }) => {
+        const def = FURNITURE[item.type];
+        if (!def || !def.bench || taken.has(item.id) || item.on === false || item.sabotaged) return false;
+        if (item.type === 'research_lab') return true;
+        return (BENCH_RECIPES[item.type] || []).length > 0;
+      });
+      cand.sort((a, b) => (this.benchHasWork(b) ? 1 : 0) - (this.benchHasWork(a) ? 1 : 0));
+      cur = cand[0] || null;
+    }
+    if (!cur) { s.benchId = null; s.path = null; s.status = 'No open bench'; return; }
+    s.benchId = cur.item.id; s.benchType = cur.item.type;
+    this.moveWorkerToBench(s, cur);
+  }
+  moveWorkerToBench(s, entry) {
+    const w = this.world; if (!w || !entry) return;
+    const { room, item } = entry; const p = w.furniturePos(room, item);
+    const dx = room.cx - p.x, dz = room.cy - p.z; const dl = Math.hypot(dx, dz) || 1;
+    const baseAng = Math.atan2(dz, dx);
+    // stand next to the bench, facing the room centre; try nearby spots if furniture or walls block them
+    let tx = p.x + dx / dl * 1.15, tz = p.z + dz / dl * 1.15;
+    if (!w.canStandAt(tx, tz, s, 0.34)) {
+      let found = false;
+      for (const r of [1.2, 1.6, 0.9]) {
+        for (const off of [0, 0.5, -0.5, 1.0, -1.0, 1.6, -1.6, 2.2, -2.2, Math.PI]) {
+          const a = baseAng + off; const cx2 = p.x + Math.cos(a) * r, cz2 = p.z + Math.sin(a) * r;
+          if (w.regionAt(cx2, cz2) === room.id && w.canStandAt(cx2, cz2, s, 0.34)) { tx = cx2; tz = cz2; found = true; break; }
+        }
+        if (found) break;
+      }
+    }
+    const path = w.findPath(s.x, s.z, tx, tz, s);
+    if (path && path.length) { s.path = path; s.pathIdx = 0; s.pathGoal = { x: tx, z: tz }; s.stuckT = 0; }
+    else { s.path = [{ x: tx, z: tz }]; s.pathIdx = 0; s.pathGoal = { x: tx, z: tz }; s.stuckT = 0; }
+    s.status = `Going to ${FURNITURE[item.type].name}`;
+  }
+  updateWorker(s, dt, now) {
+    const w = this.world; if (!w) return;
+    const entry = s.benchId ? this.baseFurniture().find(({ item }) => item.id === s.benchId) : null;
+    if (s.benchId && (!entry || entry.item.on === false || entry.item.sabotaged)) { s.benchId = null; s.path = null; }
+    if (!s.benchId && now >= (s.thinkAt || 0)) { s.thinkAt = now + 2; this.ensureWorkerBench(s); }
+    let moving = 0;
+    if (s.path && s.pathIdx < s.path.length) {
+      const t = s.path[s.pathIdx]; const dx = t.x - s.x, dz = t.z - s.z; const d = Math.hypot(dx, dz);
+      if (d < 0.32) s.pathIdx++;
+      else {
+        const step = Math.min(d, 1.75 * dt); const bx = s.x, bz = s.z;
+        w.moveActor(s, dx / d * step, dz / d * step, 0.32, false);
+        const moved = Math.hypot(s.x - bx, s.z - bz);
+        if (moved < step * 0.25) {
+          s.stuckT = (s.stuckT || 0) + dt;
+          if (s.stuckT > 1.6) {
+            s.stuckT = 0;
+            if (s.pathIdx < s.path.length - 1) s.pathIdx++;
+            else { const gp = s.pathGoal; s.path = null; if (gp && w.regionAt(gp.x, gp.z) >= 0) { s.x = gp.x; s.z = gp.z; } }
+          }
+        } else { s.stuckT = 0; moving = 1; s.faceYaw = Math.atan2(-dx, -dz); }
+      }
+      if (s.path && s.pathIdx >= s.path.length) s.path = null;
+    }
+    s.walkSpeed = moving ? 1.75 : 0;
+    if (!entry) return;
+    const bench = entry.item; const bp = w.furniturePos(entry.room, bench);
+    const d = Math.hypot(bp.x - s.x, bp.z - s.z);
+    if (s.path) return;
+    if (d >= 2.2) {
+      if (now >= (s.repathAt || 0)) { s.repathAt = now + 1.5; this.moveWorkerToBench(s, entry); }
+      return;
+    }
+    s.faceYaw = Math.atan2(-(bp.x - s.x), -(bp.z - s.z));
+    const def = FURNITURE[bench.type];
+    if (def.power > 0 && !(entry.room.powered?.[bench.id])) { s.status = 'No power'; return; }
+    if (now < (s.workAt || 0)) { return; }
+    s.workAt = now + 8;
+    if (bench.type === 'research_lab') {
+      if ((bench.stock || 0) >= 1) {
+        const n = Math.floor(bench.stock); bench.stock = Math.max(0, bench.stock - n);
+        const b = 1 + Math.max(0, this.ownBuffs.researchBonus || 0);
+        const q = Math.max(1, Math.round(n * b));
+        this.player.research = (this.player.research || 0) + q; this.profile.research.points = this.player.research;
+        s.status = `Collected +${q} RESEARCH`;
+        this.notify(`${s.name} collected +${q} RESEARCH from the Research Laboratory.`, 'loot');
+        this.emitFeed(`${s.name} collected ${q} research.`, 'base');
+        this.hud?.resourceFlash?.(); sound.play('pickup', { volume: 0.4 });
+      } else { s.status = 'Waiting for research data'; }
+      return;
+    }
+    const recipes = BENCH_RECIPES[bench.type] || [];
+    if (!recipes.length) { s.status = `${def.name}: nothing to build`; return; }
+    const disc = clamp(Math.max(0, this.skillFx.craftDiscount || 0), 0, 0.5);
+    for (const r of recipes) {
+      if (r.research && !this.hasResearch(r.research)) continue;
+      const cost = discountCostFull(r.cost, disc);
+      if (!this.canPay(cost)) continue;
+      this.pay(cost);
+      const st = furnitureStats(bench.type, bench.level);
+      const yMult = Math.max(1, st.yieldMult || 1) * (1 + Math.max(0, this.ownBuffs.prodBonus || 0));
+      const msg = this.applyBenchOutput(r.out, yMult);
+      s.status = `Built ${r.name}`;
+      this.notify(`${s.name} built ${r.name}: ${msg}`, 'good');
+      this.emitFeed(`${s.name} built ${r.name}.`, 'base');
+      this.stats.itemsCrafted++; this.hud?.resourceFlash?.(); sound.play('craft', { volume: 0.45 });
+      return;
+    }
+    s.status = 'Waiting for resources';
+  }
+  updateGuard(s, dt, now) {
+    const w = this.world; if (!w) return;
+    const range = 11.5; let best = null, bd = Infinity;
+    for (const n of this.npcs) {
+      if (!n.alive) continue;
+      const d = Math.hypot(n.x - s.x, n.z - s.z);
+      if (d > range || d >= bd) continue;
+      if (!w.hasLOS(s.x, s.z, n.x, n.z)) continue;
+      bd = d; best = n;
+    }
+    if (best) {
+      const dx = best.x - s.x, dz = best.z - s.z;
+      s.faceYaw = Math.atan2(-dx, -dz); s.targetId = best.id; s.status = `Shooting ${best.name}`;
+      if (now < (s.fireAt || 0)) return;
+      s.fireAt = now + 0.95; s.shots++;
+      const from = { x: s.x, y: 1.36, z: s.z }, to = { x: best.x, y: 1.15, z: best.z };
+      this.spawnTracer(from, to, '#ffd9a0', 0.03); this.spawnMuzzleFlash(from, {}, { cat: 'sidearm' }, null, 0.6);
+      sound.play('turret', { volume: clamp(1.2 - Math.hypot(this.player.x - s.x, this.player.z - s.z) * 0.03, 0.12, 0.6) });
+      this.addNoise(s.x, s.z, 12, 'player', 'gunshot');
+      if (Math.random() < 0.78) this.damageActor(best, 15, { id: 'player', name: s.name }, { ranged: true, pen: 0.15, weaponName: 'Guard Pistol' });
+    } else {
+      s.targetId = null; s.status = 'On guard';
+      const dp = this.playerRoom?.doorInfo?.mid;
+      if (dp && now >= (s.fireAt || 0)) { const dx = s.x - dp.x, dz = s.z - dp.z; if (Math.hypot(dx, dz) > 0.1) s.faceYaw = Math.atan2(-dx, -dz); }
+    }
+  }
+  updateStaff(dt) {
+    if (!this.world || !this.staff.length) return;
+    const now = this.time;
+    for (const s of this.staff) {
+      if (!s.alive) continue;
+      if (s.hurtT > 0) s.hurtT = Math.max(0, s.hurtT - dt);
+      if (s.kind === 'guard') this.updateGuard(s, dt, now); else this.updateWorker(s, dt, now);
+      if (s.ch) {
+        s.ch.root.position.set(s.x, 0, s.z); s.ch.root.rotation.y = s.faceYaw;
+        const aiming = s.kind === 'guard' && !!s.targetId;
+        animateCharacter(s.ch, dt, { stance: 'stand', speed: s.kind === 'worker' ? (s.walkSpeed || 0) : 0, aiming, moving: (s.walkSpeed || 0) > 0.2 });
+      }
+    }
+  }
+  // ---- Armour station in the Firearms Armory: armour yourself and your guards
+  _armorLook(amount) { return amount >= 30 ? 'heavy' : amount > 0 ? 'vest' : 'none'; }
+  refreshStaffLook(s) {
+    if (!s || !s.ch || !this.scene) return;
+    this.scene.remove(s.ch.root);
+    s.look = { ...s.look, armor: this._armorLook(s.armor || 0) };
+    s.ch = buildCharacter(s.look);
+    if (s.kind === 'guard') { setCharacterWeapon(s.ch, buildWeaponMesh(makeWeapon('pistol', 1))); s.ch.weaponWeight = 1; }
+    s.ch.root.position.set(s.x, 0, s.z); s.ch.root.rotation.y = s.faceYaw;
+    if (this.quality === 'high') s.ch.root.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    this.scene.add(s.ch.root);
+  }
+  hasArmory() { return !!this.baseRooms('player').some(r => r.furniture.some(f => f.type === 'armory')); }
+  armourSelfCost() { return discountCostFull({ gash: 25, gold: 8, mats: { scrap: 4 } }, this.buildDiscount()); }
+  armourGuardsCost() {
+    const need = this.staff.filter(s => s.alive && s.kind === 'guard' && (s.armor || 0) < s.maxArmor - 0.5);
+    if (!need.length) return null;
+    const unit = discountCostFull({ gash: 20, gold: 6, mats: { scrap: 3 } }, this.buildDiscount());
+    const out = { mats: {} };
+    for (const [k, v] of Object.entries(unit)) {
+      if (k === 'mats') { for (const [mk, mv] of Object.entries(v)) out.mats[mk] = mv * need.length; }
+      else out[k] = v * need.length;
+    }
+    return out;
+  }
+  armourSelf() {
+    if (!this.hasArmory()) { sound.play('deny'); return { ok: false, msg: 'Build a Firearms Armory first.' }; }
+    const p = this.player; if (!p) return { ok: false, msg: 'No player.' };
+    if (p.armor >= p.maxArmor - 0.5) { sound.play('deny'); return { ok: false, msg: 'Your armour is already full.' }; }
+    const cost = this.armourSelfCost();
+    if (!this.canPay(cost)) { sound.play('deny'); return { ok: false, msg: `Not enough resources. Need ${costToText(cost)}.` }; }
+    this.pay(cost);
+    const before = p.armor || 0; p.armor = Math.min(p.maxArmor, before + 25);
+    sound.play('craft'); this.notify(`Armoured yourself: +${Math.round(p.armor - before)} armour (${Math.round(p.armor)}/${p.maxArmor}).`, 'good');
+    return { ok: true };
+  }
+  armourGuards() {
+    if (!this.hasArmory()) { sound.play('deny'); return { ok: false, msg: 'Build a Firearms Armory first.' }; }
+    const need = this.staff.filter(s => s.alive && s.kind === 'guard' && (s.armor || 0) < s.maxArmor - 0.5);
+    if (!need.length) { sound.play('deny'); return { ok: false, msg: this.staffCount('guard') ? 'All guards are fully armoured.' : 'Hire a guard at the Recruitment Desk first.' }; }
+    const cost = this.armourGuardsCost();
+    if (!cost || !this.canPay(cost)) { sound.play('deny'); return { ok: false, msg: `Not enough resources. Need ${costToText(cost || {})}.` }; }
+    this.pay(cost);
+    for (const g of need) { const before = g.armor || 0; g.armor = Math.min(g.maxArmor, before + 25); this.refreshStaffLook(g); }
+    sound.play('craft'); this.notify(`Armoured ${need.length} guard${need.length > 1 ? 's' : ''}: +25 armour each.`, 'good');
+    return { ok: true };
   }
 
   // ============================================================ DETECTION

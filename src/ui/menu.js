@@ -47,7 +47,7 @@ export class Menu {
     this._update = { state: 'idle', remote: '' };
     this.setup = {
       mapId: 'apartment', difficulty: 'normal', npcCount: 6, speed: 'normal', bloodHunt: true,
-      mapSize: 'medium', roomSize: 'standard', resourceDensity: 1, trapDensity: 1, mix: { ...MIX_DEFAULT },
+      mapSize: 'medium', roomSize: 'standard', resourceDensity: 1, trapDensity: 1, mix: { ...MIX_DEFAULT }, oneLife: false,
     };
     this._loadSetup();
     this.char = { ...profile.appearance };
@@ -72,6 +72,12 @@ export class Menu {
     this.setup.npcCount = clamp(Number.isFinite(+s.npcCount) ? +s.npcCount : DIFFICULTIES[diff].npcs, 2, maxN);
     this.setup.speed = s.speed === 'rapid' ? 'rapid' : 'normal';
     this.setup.bloodHunt = s.bloodHunt !== false;
+    this.setup.oneLife = s.oneLife === true;
+  }
+  /** Lives for the current setup: 5 on Easy, 3 on other modes, 1 in One Life mode. */
+  _lives(diffId = this.setup.difficulty, oneLife = this.setup.oneLife) {
+    if (oneLife) return 1;
+    return Math.max(1, DIFFICULTIES[diffId]?.lives || 3);
   }
   _maxNpcs() { return MAP_SIZES[this.setup.mapSize]?.maxNpcs || 8; }
   _normMix() {
@@ -128,6 +134,7 @@ export class Menu {
       }
       case 'speed': this.setup.speed = el.dataset.v === 'rapid' ? 'rapid' : 'normal'; this._persistSetup(); sound.play('ui'); this.render(); break;
       case 'bloodhunt': this.setup.bloodHunt = !this.setup.bloodHunt; this._persistSetup(); sound.play('ui'); this.render(); break;
+      case 'onelife': this.setup.oneLife = !this.setup.oneLife; this._persistSetup(); sound.play('ui'); this.render(); break;
       case 'start': this._persistSetup(); sound.init(); sound.play('ui'); this.app.startMatch({ ...this.setup }); break;
       case 'char-random': this._randomChar(); break;
       case 'sound': this.profile.settings.muted = !this.profile.settings.muted; saveProfile(this.profile); this.app.applySettings?.(); sound.play('ui'); this.render(); break;
@@ -160,7 +167,7 @@ export class Menu {
   _persistSetup() {
     const s = this.profile.settings;
     s.lastMap = this.setup.mapId; s.difficulty = this.setup.difficulty; s.speed = this.setup.speed; s.bloodHunt = this.setup.bloodHunt; s.npcCount = this.setup.npcCount;
-    s.mapSize = this.setup.mapSize; s.roomSize = this.setup.roomSize; s.resourceDensity = this.setup.resourceDensity; s.trapDensity = this.setup.trapDensity; s.mix = { ...this.setup.mix };
+    s.mapSize = this.setup.mapSize; s.roomSize = this.setup.roomSize; s.resourceDensity = this.setup.resourceDensity; s.trapDensity = this.setup.trapDensity; s.mix = { ...this.setup.mix }; s.oneLife = this.setup.oneLife === true;
     saveProfile(this.profile);
   }
 
@@ -232,7 +239,7 @@ export class Menu {
     return `<div class="menu-screen home-screen">
       <div class="home-bg"><div class="hb-fog"></div><div class="hb-hall"></div><div class="hb-door"></div><div class="hb-vignette"></div></div>
       <div class="home-wrap">
-        <div class="home-top"><span class="home-stamp">SURVIVAL · ONE LIFE · NO RESPAWNS</span><span class="home-stamp alt">v1.0 · LOCAL PROFILE SAVED${this.app.perf && this.app.perf.bootMs ? ` · LOAD ${this._loadText(this.app.perf.bootMs)}` : ''}</span></div>
+        <div class="home-top"><span class="home-stamp">SURVIVAL · EASY 5 LIVES · NORMAL 3 · ONE LIFE MODE 1</span><span class="home-stamp alt">v1.0 · LOCAL PROFILE SAVED${this.app.perf && this.app.perf.bootMs ? ` · LOAD ${this._loadText(this.app.perf.bootMs)}` : ''}</span></div>
         <div class="home-title">
           <span class="ht-kicker">ROOM OF THE</span>
           <h1>DAMNED</h1>
@@ -275,7 +282,7 @@ export class Menu {
       ${m.id === s.mapId ? '<span class="map-check">SELECTED</span>' : ''}
     </button>`).join('');
     const diffs = diffKeys.map(k => DIFFICULTIES[k]).filter(Boolean).map(d => `<button class="diff-card ${d.id === s.difficulty ? 'on' : ''}" data-act="diff" data-id="${d.id}">
-      <b>${d.name.toUpperCase()}</b><span>${d.npcs} rivals</span><small>${escapeHtml(d.desc)}</small>
+      <b>${d.name.toUpperCase()}</b><span>${d.npcs} rivals · ${d.lives || 3} lives</span><small>${escapeHtml(d.desc)}</small>
       <em>${d.id === 'easy' ? 'BEGINNER' : d.id === 'normal' ? 'COMPETENT' : d.id === 'veteran' ? 'ELITE' : 'RANDOM POPULATION'}</em>
     </button>`).join('');
     const mixRow = ['easy', 'normal', 'veteran'].map(k => `<div class="stepper-row"><div class="stepper"><button data-act="mix-dec" data-id="${k}">−</button><b>${k.toUpperCase()} ${Math.round((s.mix[k] || 0) * 100)}%</b><button data-act="mix-inc" data-id="${k}">+</button></div><span class="stepper-note">${k === 'easy' ? 'Beginner survivors: slow, poor planning, frequent mistakes.' : k === 'normal' ? 'Competent survivors: about twice as efficient as Easy.' : 'Elite survivors: study your habits and build counters.'}</span></div>`).join('');
@@ -291,6 +298,8 @@ export class Menu {
             <h3 class="sec-title">DIFFICULTY</h3>
             <div class="diff-row">${diffs}</div>
             ${s.difficulty === 'mixed' ? `<h3 class="sec-title">DIFFICULTY MIX <small>adjust the share of Easy, Normal and Veteran survivors</small></h3>${mixRow}` : ''}
+            <h3 class="sec-title">LIVES <small>you respawn in your room until your lives run out</small></h3>
+            <button class="opt wide ${s.oneLife ? 'on' : ''}" data-act="onelife"><b>ONE LIFE MODE: ${s.oneLife ? 'ON' : 'OFF'}</b><small>${s.oneLife ? 'One life only. No respawns — like the old days.' : `You have ${this._lives()} ${this._lives() === 1 ? 'life' : 'lives'} on ${escapeHtml(diff.name)}. Easy gives 5 lives. Other modes give 3 lives. Turn ONE LIFE MODE on for 1 life.`}</small></button>
             <h3 class="sec-title">MAP CONFIGURATION <small>real layout, room-count, loot and hazard changes</small></h3>
             <div class="opt-row">${Object.values(MAP_SIZES).map(sz => `<button class="opt ${s.mapSize === sz.id ? 'on' : ''}" data-act="map-size" data-id="${sz.id}"><b>${sz.name.toUpperCase()} MAP</b><small>${escapeHtml(sz.desc)}</small></button>`).join('')}</div>
             <div class="opt-row">${Object.values(ROOM_SIZES).map(rz => `<button class="opt ${s.roomSize === rz.id ? 'on' : ''}" data-act="room-size" data-id="${rz.id}"><b>${rz.name.toUpperCase()} ROOMS</b><small>${escapeHtml(rz.desc)}</small></button>`).join('')}</div>
@@ -315,11 +324,12 @@ export class Menu {
           <aside class="setup-summary" style="--accent:${map.accent}">
             <div class="sum-map"><small>SELECTED MAP</small><b>${escapeHtml(map.name)}</b><span>${escapeHtml(map.subtitle)} · ${escapeHtml(diff.name)}</span></div>
             <div class="sum-line"><small>SURVIVORS</small><b>${s.npcCount + 1} (you + ${s.npcCount} rivals)</b></div>
+            <div class="sum-line"><small>YOUR LIVES</small><b>${this._lives()} ${this._lives() === 1 ? 'life' : 'lives'}${s.oneLife ? ' · ONE LIFE MODE' : ''}</b></div>
             <div class="sum-line"><small>YOUR ROOM</small><b>Small flat · bed + supply crate · upgrade everything</b></div>
             <div class="sum-line"><small>LOOT FOCUS</small><b>${escapeHtml(map.lootLabel)} · ${Math.round(s.resourceDensity * 100)}% density</b></div>
             <div class="sum-line"><small>LAYOUT</small><b>${sizeDef.name} map · ${roomDef.name} rooms · hallway hazards ${s.trapDensity === 0 ? 'none' : s.trapDensity === 1 ? 'standard' : 'heavy'}</b></div>
             <div class="sum-line"><small>AI POPULATION</small><b>${s.difficulty === 'mixed' ? `${Math.round(s.mix.easy * 100)}% Easy · ${Math.round(s.mix.normal * 100)}% Normal · ${Math.round(s.mix.veteran * 100)}% Veteran` : `${(DIFFICULTIES[s.difficulty]?.aiTier || s.difficulty).toUpperCase()} brains`}</b></div>
-            <div class="sum-rules"><b>HOW TO WIN</b><ul><li>One life. No respawns.</li><li>Scavenge GASH, GOLD and ELECTRIC.</li><li>Build and upgrade your room and door.</li><li>Craft melee, firearms and ammo.</li><li>Raid rival rooms. Break their doors.</li><li>Be the last survivor alive.</li></ul></div>
+            <div class="sum-rules"><b>HOW TO WIN</b><ul><li>${s.oneLife ? 'One life. No respawns.' : `You have ${this._lives()} lives. You respawn in your room.`}</li><li>Scavenge GASH, GOLD and ELECTRIC.</li><li>Build and upgrade your room and door.</li><li>Craft melee, firearms and ammo.</li><li>Raid rival rooms. Break their doors.</li><li>Be the last survivor alive.</li></ul></div>
             <div class="sum-phases">${PHASE_DEFS.map(p => `<span><b>P${p.id}</b> ${p.name}</span>`).join('')}</div>
             <button class="btn btn-primary btn-lg full" data-act="start">ENTER THE BUILDING</button>
             <small class="hint-p">Your choices save automatically. Difficulty, pace and Blood Hunt can also be changed from settings between matches.</small>
@@ -448,11 +458,11 @@ export class Menu {
     const traitList = Object.values(TRAITS).map(t => `<li><b>${t.name}</b> — ${t.desc}</li>`).join('');
     const branchList = BRANCHES.map(b => `<div class="g-branch" style="--c:${b.color}"><span>${b.icon}</span><div><b>${b.name}</b><small>${b.desc}</small></div><em>${b.t1.name} → ${b.a[0].name} / ${b.b[0].name} → ${b.cap.name}</em></div>`).join('');
     return `<div class="menu-screen sub-screen guide-screen">
-      ${this._subHead('FIELD GUIDE', 'HOW TO SURVIVE THE BUILDING', 'home', '<span class="pt-pill">ONE LIFE · LAST SURVIVOR WINS</span>')}
+      ${this._subHead('FIELD GUIDE', 'HOW TO SURVIVE THE BUILDING', 'home', '<span class="pt-pill">LIVES · LAST SURVIVOR WINS</span>')}
       <div class="guide-body">
         <section class="g-card">
           <h3 class="sec-title">THE RULE</h3>
-          <p>Every match starts with you and 2–8 NPC survivors, each locked in their own room with a bed and a little gear. There are <b>no respawns</b>. Scavenge the building, fortify your room, craft weapons and eliminate the rest. When one survivor remains, the match ends. Death lets you spectate the rest of the match.</p>
+          <p>Every match starts with you and 2–8 NPC survivors, each locked in their own room with a bed and a little gear. You start with <b>5 lives on Easy, 3 lives on other modes, or 1 life in One Life mode</b>. When you die with lives left, you respawn in your room after 3 seconds of protection. Scavenge the building, fortify your room, craft weapons and eliminate the rest. When one survivor remains, the match ends. Death with no lives left lets you spectate the rest of the match.</p>
           <div class="g-phases">${PHASE_DEFS.map(p => `<div><b>PHASE ${p.id} · ${p.name.toUpperCase()}</b><small>${p.desc}</small></div>`).join('')}<div><b>PHASE 5 · LAST MAN STANDING</b><small>The final survivor wins.</small></div></div>
         </section>
 
@@ -479,7 +489,7 @@ export class Menu {
           <h3 class="sec-title">DOOR UPGRADES & DEFENSES INSIDE</h3>
           <div class="g-two">
             <div><h4>ROOM DOOR</h4><table class="g-table small"><tbody>${doorRows}</tbody></table><p class="hint-p">Door HP also gains +HP from Steel Barricades and +% from Engineering/Guardian skills. Enemies must break the door before they can enter your room. When a rival is breaching your door, a warning fires and the raider is marked on your radar when close. Upgrading a broken door replaces it.</p></div>
-            <div><h4>POWER & DEFENSE RULES</h4><ul class="g-list"><li><b>Generator</b> adds power capacity and, while on, adds ELECTRIC and SCRAP to you every second. Press E to switch it on or off. If it is sabotaged, repair it at the generator.</li><li><b>Power priority:</b> Sentry Turret (2) → Security Console (1) → Medical Station (1). If capacity is short, lower-priority devices go dark.</li><li><b>Sentry Turret</b> auto-fires at any hostile who gets inside your room — even while you are away. Toggle it on/off with E.</li><li><b>Bear Trap</b> snaps on the first hostile inside your room: heavy damage and a slow, then resets. Toggle with E.</li><li><b>Security Console</b> reveals all survivors on your radar for a scan, and sounds an alarm when an intruder enters its sensor range.</li><li><b>Steel Barricade</b> adds door HP, reduces damage taken inside the room, and repairs the door on a cooldown.</li><li><b>Medical Station</b> treats wounds on a cooldown and raises all healing you receive; it also crafts medkits.</li><li><b>Melee Workstation / Firearms Armory</b> unlock crafting tiers, reinforcement, repair, ammo and weapon mods.</li></ul></div>
+            <div><h4>POWER & DEFENSE RULES</h4><ul class="g-list"><li><b>Generator</b> adds power capacity and, while on, adds ELECTRIC and SCRAP to you every second. Press E to switch it on or off. If it is sabotaged, repair it at the generator.</li><li><b>Power priority:</b> Sentry Turret (2) → Security Console (1) → Medical Station (1). If capacity is short, lower-priority devices go dark.</li><li><b>Sentry Turret</b> auto-fires at any hostile who gets inside your room — even while you are away. Toggle it on/off with E.</li><li><b>Bear Trap</b> snaps on the first hostile inside your room: heavy damage and a slow, then resets. Toggle with E.</li><li><b>Security Console</b> reveals all survivors on your radar for a scan, and sounds an alarm when an intruder enters its sensor range.</li><li><b>Steel Barricade</b> adds door HP, reduces damage taken inside the room, and repairs the door on a cooldown.</li><li><b>Medical Station</b> treats wounds on a cooldown and raises all healing you receive; it also crafts medkits.</li><li><b>Melee Workstation / Firearms Armory</b> unlock crafting tiers, reinforcement, repair, ammo and weapon mods. The Armory also has an Armour Station to armour yourself and your guards.</li><li><b>Recruitment Desk</b> hires workers and guards. Workers walk to an open bench or the Research Lab and build or collect for you. Guards stand in the hallway near your door and shoot enemies.</li></ul></div>
           </div>
         </section>
 

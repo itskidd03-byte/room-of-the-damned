@@ -66,13 +66,13 @@ export const MAPS = [
 export const MAP_BY_ID = Object.fromEntries(MAPS.map(m => [m.id, m]));
 
 export const DIFFICULTIES = {
-  easy: { id: 'easy', name: 'Easy', npcs: 4, skill: 0.38, reaction: 0.85, dmg: 0.82, raidFreq: 0.75, aiTier: 'easy', desc: 'Beginner survivors. They still gather, build, craft and fight — but they choose badly, react slowly and make mistakes.' },
-  normal: { id: 'normal', name: 'Normal', npcs: 6, skill: 0.62, reaction: 0.55, dmg: 1.0, raidFreq: 1.0, aiTier: 'normal', desc: 'Competent survivors. Roughly twice as efficient as Easy: better planning, stronger rooms, smarter crafting and raids.' },
-  veteran: { id: 'veteran', name: 'Veteran', npcs: 7, skill: 0.86, reaction: 0.34, dmg: 1.08, raidFreq: 1.2, aiTier: 'veteran', desc: 'Elite survivors. They study your habits, build counters, lay hallway traps and strike when you are weak. Same costs as you.' },
-  mixed: { id: 'mixed', name: 'Mixed', npcs: 7, skill: 0.62, reaction: 0.55, dmg: 1.0, raidFreq: 1.0, aiTier: 'mixed', desc: 'A random population of Easy, Normal and Veteran survivors. Learn which rivals are easy targets and which are major threats.' },
-  recruit: { id: 'recruit', name: 'Recruit', npcs: 4, skill: 0.42, reaction: 0.78, dmg: 0.72, raidFreq: 0.72, aiTier: 'easy', desc: 'Legacy easy mode. Fewer, slower survivors. Good for learning the building.' },
-  survivor: { id: 'survivor', name: 'Survivor', npcs: 6, skill: 0.6, reaction: 0.56, dmg: 1.0, raidFreq: 1.0, aiTier: 'normal', desc: 'Legacy normal mode. Six cunning survivors, one life.' },
-  nightmare: { id: 'nightmare', name: 'Nightmare', npcs: 8, skill: 0.8, reaction: 0.36, dmg: 1.28, raidFreq: 1.35, aiTier: 'veteran', desc: 'Legacy veteran mode. Eight trained hunters. Doors break fast. Gunshots bring everyone.' },
+  easy: { id: 'easy', name: 'Easy', npcs: 4, skill: 0.38, reaction: 0.85, dmg: 0.82, raidFreq: 0.75, aiTier: 'easy', lives: 5, desc: 'Beginner survivors. They still gather, build, craft and fight — but they choose badly, react slowly and make mistakes. You get 5 lives.' },
+  normal: { id: 'normal', name: 'Normal', npcs: 6, skill: 0.62, reaction: 0.55, dmg: 1.0, raidFreq: 1.0, aiTier: 'normal', lives: 3, desc: 'Competent survivors. Roughly twice as efficient as Easy: better planning, stronger rooms, smarter crafting and raids. You get 3 lives.' },
+  veteran: { id: 'veteran', name: 'Veteran', npcs: 7, skill: 0.86, reaction: 0.34, dmg: 1.08, raidFreq: 1.2, aiTier: 'veteran', lives: 3, desc: 'Elite survivors. They study your habits, build counters, lay hallway traps and strike when you are weak. Same costs as you. You get 3 lives.' },
+  mixed: { id: 'mixed', name: 'Mixed', npcs: 7, skill: 0.62, reaction: 0.55, dmg: 1.0, raidFreq: 1.0, aiTier: 'mixed', lives: 3, desc: 'A random population of Easy, Normal and Veteran survivors. Learn which rivals are easy targets and which are major threats. You get 3 lives.' },
+  recruit: { id: 'recruit', name: 'Recruit', npcs: 4, skill: 0.42, reaction: 0.78, dmg: 0.72, raidFreq: 0.72, aiTier: 'easy', lives: 3, desc: 'Legacy easy mode. Fewer, slower survivors. Good for learning the building.' },
+  survivor: { id: 'survivor', name: 'Survivor', npcs: 6, skill: 0.6, reaction: 0.56, dmg: 1.0, raidFreq: 1.0, aiTier: 'normal', lives: 3, desc: 'Legacy normal mode. Six cunning survivors, three lives.' },
+  nightmare: { id: 'nightmare', name: 'Nightmare', npcs: 8, skill: 0.8, reaction: 0.36, dmg: 1.28, raidFreq: 1.35, aiTier: 'veteran', lives: 3, desc: 'Legacy veteran mode. Eight trained hunters. Doors break fast. Gunshots bring everyone.' },
 };
 
 /** Map configuration presets: real layout changes, loot density and starting conditions. */
