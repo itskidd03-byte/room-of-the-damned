@@ -1,5 +1,6 @@
 import { DEFAULT_APPEARANCE } from '../data/characters.js';
 import { defaultSkills } from '../data/skills.js';
+import { idleDefaults } from '../data/idle.js';
 
 const KEY = 'rotd_last_man_v1';
 
@@ -15,6 +16,7 @@ export function defaultProfile() {
     },
     stats: { matches: 0, wins: 0, kills: 0, bestTime: 0, totalSurvival: 0, itemsCrafted: 0, furnitureBuilt: 0, upgrades: 0, doorBreaches: 0, roomsRaided: 0, xp: 0, bestKills: 0 },
     research: { unlocked: [] },
+    idle: idleDefaults(),
     bunker: {},
     seenGuide: false,
   };
@@ -33,6 +35,7 @@ export function loadProfile() {
       settings: { ...base.settings, ...(data.settings || {}) },
       stats: { ...base.stats, ...(data.stats || {}) },
       research: { unlocked: Array.isArray(data.research?.unlocked) ? data.research.unlocked : [] },
+      idle: { ...idleDefaults(), ...(data.idle || {}) },
       bunker: { ...(data.bunker || {}) },
     };
   } catch (e) { return base; }

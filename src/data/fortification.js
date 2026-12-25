@@ -48,6 +48,7 @@ export function costToText(cost) {
   if (cost.gash) parts.push(`${cost.gash} GASH`);
   if (cost.gold) parts.push(`${cost.gold} GOLD`);
   if (cost.electric) parts.push(`${cost.electric} ELECTRIC`);
+  if (cost.money) parts.push(`$${cost.money} MONEY`);
   if (cost.mats) { const t = matText(cost.mats); if (t) parts.push(t); }
   if (cost.points) parts.push(`${cost.points} RESEARCH`);
   return parts.join(' · ');
@@ -57,13 +58,14 @@ export function canAffordFull(p, cost) {
   if ((p.resources?.gash || 0) < (cost.gash || 0)) return false;
   if ((p.resources?.gold || 0) < (cost.gold || 0)) return false;
   if ((p.resources?.electric || 0) < (cost.electric || 0)) return false;
+  if ((p.resources?.money || 0) < (cost.money || 0)) return false;
   if (cost.points && (p.research || 0) < cost.points) return false;
   for (const [k, v] of Object.entries(cost.mats || {})) if ((p.materials?.[k] || 0) < v) return false;
   return true;
 }
 export function payFull(p, cost) {
   if (!cost) return;
-  if (p.resources) { p.resources.gash -= cost.gash || 0; p.resources.gold -= cost.gold || 0; p.resources.electric -= cost.electric || 0; }
+  if (p.resources) { p.resources.gash -= cost.gash || 0; p.resources.gold -= cost.gold || 0; p.resources.electric -= cost.electric || 0; p.resources.money = Math.max(0, (p.resources.money || 0) - (cost.money || 0)); }
   if (cost.points) p.research = Math.max(0, (p.research || 0) - cost.points);
   for (const [k, v] of Object.entries(cost.mats || {})) if (p.materials) p.materials[k] = Math.max(0, (p.materials[k] || 0) - v);
 }
@@ -73,7 +75,7 @@ export function addMaterials(p, mats, mult = 1) {
 }
 export function resourceOnlyCost(cost) {
   if (!cost) return {};
-  const o = {}; if (cost.gash) o.gash = cost.gash; if (cost.gold) o.gold = cost.gold; if (cost.electric) o.electric = cost.electric;
+  const o = {}; if (cost.gash) o.gash = cost.gash; if (cost.gold) o.gold = cost.gold; if (cost.electric) o.electric = cost.electric; if (cost.money) o.money = cost.money;
   return o;
 }
 
@@ -214,7 +216,7 @@ export function computeResearchFx(unlocked = []) {
 // ============================================================ PRODUCERS
 // Each producer accumulates stock in item.stock up to its cap. Collecting converts it into the resource/material.
 export const FURNITURE_PROD = {
-  generator: { key: 'electric', rateStat: 'genRate', capStat: 'stockCap', capBase: 8, name: 'Generator' },
+  generator: { key: 'electric', rateStat: 'genRate', capStat: 'stockCap', capBase: 12, name: 'Generator', bonusKey: 'gold', bonusRate: 0.6 },
   scrap_gen: { key: 'scrap', rateStat: 'genRate', capStat: 'stockCap', capBase: 12, name: 'Basic Scrap Generator' },
   gold_gen: { key: 'gold', rateStat: 'genRate', capStat: 'stockCap', capBase: 8, name: 'Gold Recovery Machine', bonusKey: 'scrap' },
   processor: { key: 'scrap', rateStat: 'genRate', capStat: 'stockCap', capBase: 24, name: 'Industrial Resource Processor' },
@@ -229,6 +231,7 @@ export function prodKeyName(key) {
   if (key === 'electric') return 'ELECTRIC';
   if (key === 'gash') return 'GASH';
   if (key === 'gold') return 'GOLD';
+  if (key === 'money') return 'MONEY';
   if (key === 'research') return 'RESEARCH';
   return MATERIAL_INFO[key]?.name || key;
 }

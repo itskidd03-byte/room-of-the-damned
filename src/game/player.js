@@ -19,10 +19,10 @@ export class Player {
     this.roomId = -1; this.inOwnRoom = true;
     this.weapons = [null, null, null, null]; this.stash = [];
     this.activeSlot = 0; this.weaponMesh = null;
-    this.ammo = {}; this.medkits = 1; this.resources = { gash: 25, gold: 10, electric: 5 };
+    this.ammo = {}; this.medkits = 1; this.resources = { gash: 25, gold: 10, electric: 5, money: 0 };
     this.fireCooldown = 0; this.swapCooldown = 0; this.reloadTimer = 0; this.reloadTotal = 0; this.reloading = false;
     this.attackT = -1; this.attackDur = 0.35; this.pendingMelee = false; this.meleeHitAt = 0.14; this.attackStats = null; this.attackWeapon = null;
-    this.bloom = 0; this.recoilKick = 0; this.hurtT = 0; this.resting = false; this.restEnd = 0; this.restHeal = 0; this.restStart = 0;
+    this.bloom = 0; this.recoilKick = 0; this.hurtT = 0; this.resting = false; this.restEnd = 0; this.restHeal = 0; this.restStart = 0; this.restMoney = 0;
     this.search = null; this.medCooldown = 0; this.breachCooldown = 0; this.footTimer = 0; this.noiseLevel = 0;
     this.fedUntil = 0; this.flashlight = true; this.lean = 0; this.aiming = false; this.sprinting = false; this.moving = false;
     this.lastShotTime = -10; this.kills = 0; this.stealthKills = 0; this.armorAbsorbed = 0; this.burstRemaining = 0;
@@ -125,10 +125,10 @@ export class Player {
     this.game.onPlayerAction('heal');
     return true;
   }
-  cancelRest() { if (this.resting) { this.resting = false; this.restEnd = 0; } }
-  startRest(duration, healTotal) {
+  cancelRest() { if (this.resting) { this.resting = false; this.restEnd = 0; this.restMoney = 0; } }
+  startRest(duration, healTotal, moneyTotal = 0) {
     if (this.resting) return;
-    this.resting = true; this.restStart = this.game.time; this.restEnd = this.game.time + duration; this.restHeal = healTotal; this.cancelSearch();
+    this.resting = true; this.restStart = this.game.time; this.restEnd = this.game.time + duration; this.restHeal = healTotal; this.restMoney = moneyTotal || 0; this.cancelSearch();
   }
 
   // ---------- Searching containers ----------
@@ -198,7 +198,7 @@ export class Player {
     }
     if (this.resting) {
       if (hasMove || inp.firePressed || inp.fireHeld) this.cancelRest();
-      else if (now >= this.restEnd) { this.cancelRest(); g.notify('You feel rested.', 'good'); }
+      else if (now >= this.restEnd) { const reward = this.restMoney || 0; this.cancelRest(); g.finishSleep(reward); }
     }
 
     // sprint rules — a leg injury prevents sprinting

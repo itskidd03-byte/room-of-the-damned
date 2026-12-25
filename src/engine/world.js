@@ -1233,6 +1233,8 @@ export class World {
         setGlow(ud.indicator, powered[item.id] && item.on !== false && !item.sabotaged ? '#49e07c' : '#6b4a1f', powered[item.id] && item.on !== false ? 0.95 : 0.3);
       }
       if (item.type === 'security' && ud.screens) { if (powered[item.id]) setGlow(ud.screens, '#4bd6b8', 0.75); else { ud.screens.color.set('#2c3836'); ud.screens.emissive.set('#2c3836'); ud.screens.emissiveIntensity = 0.16; } }
+      if (item.type === 'computer' && ud.screens) { if (powered[item.id] && item.on !== false) setGlow(ud.screens, '#4bd6b8', 0.95); else { ud.screens.color.set('#22302e'); ud.screens.emissive.set('#22302e'); ud.screens.emissiveIntensity = 0.2; } }
+      if (item.type === 'generator' && ud.screens) { if (item.on && !item.sabotaged) setGlow(ud.screens, '#4bd6b8', 0.8); else { ud.screens.color.set('#2c332e'); ud.screens.emissive.set('#2c332e'); ud.screens.emissiveIntensity = 0.18; } }
       if (item.type === 'med_station' && ud.indicator) setGlow(ud.indicator, powered[item.id] ? '#49e07c' : '#5a3a1d', powered[item.id] ? 1 : 0.2);
       if (item.type === 'turret' && ud.indicator) setGlow(ud.indicator, powered[item.id] && item.on !== false ? '#ff4b4b' : '#5c3a20', powered[item.id] && item.on !== false ? 1.0 : 0.25);
       if (item.type === 'armor_stand' && ud.indicator) setGlow(ud.indicator, '#ffb347', 0.8);

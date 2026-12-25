@@ -91,17 +91,23 @@ export function buildFurnitureMesh(type, level = 1, item = null) {
   const fx = {};
   switch (type) {
     case 'bed': {
-      P(g, BOX, MATS.steelDark, [0, 0.2, 0], [1.08, 0.12, 1.98]);
+      P(g, BOX, MATS.woodDark, [0, 0.2, 0], [1.14, 0.12, 2.04]); // timber frame
+      P(g, BOX, MATS.steelDark, [0, 0.26, 0], [1.02, 0.1, 1.92]);
       for (const x of [-0.46, 0.46]) for (const z of [-0.88, 0.88]) P(g, BOX, MATS.steelDark, [x, 0.1, z], [0.07, 0.2, 0.07]);
-      P(g, BOX, MATS.mattress, [0, 0.38, 0], [1.0, 0.22, 1.86]);
-      P(g, BOX, MATS.pillow, [0, 0.53, -0.68], [0.8, 0.14, 0.4], [0.08, 0, 0]);
-      P(g, BOX, level >= 2 ? MATS.blanket2 : MATS.blanket, [0, 0.51, 0.24], [1.02, 0.08, 1.15]);
-      P(g, BOX, MATS.cloth, [0, 0.53, -0.28], [1.04, 0.1, 0.22]);
-      P(g, BOX, MATS.steelDark, [0, 0.52, -0.98], [1.08, 0.8, 0.07]);
-      P(g, BOX, MATS.steelDark, [0, 0.32, 0.98], [1.08, 0.4, 0.07]);
-      if (level >= 2) { P(g, BOX, MATS.woodDark, [0.72, 0.32, -0.55], [0.36, 0.52, 0.42]); P(g, BOX, MATS.brass, [0.72, 0.62, -0.55], [0.1, 0.1, 0.1]); }
+      P(g, BOX, MATS.mattress, [0, 0.4, 0], [1.0, 0.24, 1.86]);
+      P(g, BOX, MATS.mattress, [0, 0.535, -0.68], [0.86, 0.03, 0.46]); // quilted pad
+      P(g, BOX, MATS.pillow, [0, 0.56, -0.68], [0.8, 0.15, 0.4], [0.08, 0, 0]);
+      P(g, BOX, MATS.blanket, [0, 0.54, 0.26], [1.03, 0.09, 1.16]);
+      P(g, BOX, level >= 2 ? MATS.blanket2 : MATS.blanket, [0, 0.595, 0.62], [1.04, 0.035, 0.34]); // folded top sheet
+      P(g, BOX, MATS.cloth, [0, 0.545, -0.3], [1.04, 0.08, 0.2]);
+      P(g, BOX, MATS.woodDark, [0, 0.62, -1.02], [1.16, 1.05, 0.08]); // headboard
+      P(g, BOX, MATS.wood, [0, 1.02, -1.05], [1.2, 0.11, 0.12]);
+      for (const x of [-0.42, 0, 0.42]) P(g, BOX, MATS.wood, [x, 0.66, -1.07], [0.22, 0.5, 0.03]);
+      P(g, BOX, MATS.steelDark, [0, 0.32, 0.99], [1.14, 0.4, 0.08]); // footboard
+      P(g, BOX, MATS.wood, [0, 0.5, 1.02], [1.16, 0.07, 0.11]);
+      if (level >= 2) { P(g, BOX, MATS.woodDark, [0.72, 0.32, -0.55], [0.36, 0.52, 0.42]); P(g, BOX, MATS.brass, [0.72, 0.62, -0.55], [0.1, 0.1, 0.1]); P(g, CYL, MATS.brass, [0.72, 0.74, -0.55], [0.04, 0.2, 0.04]); P(g, SPH, MATS.ledAmber.clone(), [0.72, 0.86, -0.55], [0.17, 0.17, 0.17]); }
       if (level >= 3) { for (const x of [-0.52, 0.52]) for (const z of [-0.98, 0.98]) P(g, BOX, MATS.steel, [x, 1.25, z], [0.055, 2.5, 0.055]); P(g, BOX, MATS.clothBlue, [0, 2.42, 0], [1.15, 0.07, 2.05]); P(g, BOX, MATS.blanket2, [0.52, 1.25, 0], [0.04, 1.8, 1.4]); }
-      upTrim(g, level, 1.02, 1.8, 0.55);
+      upTrim(g, level, 1.1, 1.9, 0.5);
       break;
     }
     case 'melee_bench': {
@@ -180,6 +186,14 @@ export function buildFurnitureMesh(type, level = 1, item = null) {
       for (let i = 0; i < 4; i++) P(g, CYL, MATS.brass, [-0.22 + i * 0.2, 1.1, -0.28], [0.11, 0.44, 0.11], [0, 0, 0]);
       const ind = P(g, SPH, MATS.ledGreen.clone(), [0.86, 1.08, -0.28], [0.1, 0.1, 0.1]);
       P(g, BOX, MATS.steelDark, [0.82, 1.05, -0.22], [0.26, 0.3, 0.2]);
+      // control panel: status screen, output gauge, fuel cap and warning lamp
+      const gscr = MATS.screen.clone();
+      P(g, BOX, MATS.steelDark, [0.3, 1.0, -0.36], [0.42, 0.28, 0.05]);
+      P(g, BOX, gscr, [0.3, 1.0, -0.39], [0.34, 0.2, 0.02]);
+      P(g, CYL, MATS.brass, [0.62, 0.98, -0.38], [0.15, 0.03, 0.15], [Math.PI / 2, 0, 0]);
+      P(g, BOX, MATS.ledRed, [0.62, 1.0, -0.41], [0.02, 0.1, 0.012]);
+      P(g, CYL, MATS.steelLight, [-0.45, 1.45, 0.05], [0.13, 0.06, 0.13]);
+      fx.screens = gscr;
       fx.indicator = ind.material;
       P(g, CYL, MATS.black, [0.9, 0.3, 0], [0.3, 0.12, 0.3], [0, 0, Math.PI / 2]); // wheel/starter
       if (level >= 2) { P(g, CYL, MATS.steel, [-0.05, 1.36, 0.16], [0.11, 1.0, 0.11]); P(g, CYL, MATS.brass, [-0.05, 1.25, 0.16], [0.24, 0.34, 0.24]); }
@@ -564,6 +578,42 @@ export function buildFurnitureMesh(type, level = 1, item = null) {
       const scan = flat('#63d8f0', { emissive: '#63d8f0', emissiveIntensity: 0.85 }); P(g, BOX, scan, [0.56, 0.78, -0.2], [0.24, 0.03, 0.16]);
       P(g, BOX, MATS.steel, [0, 0.36, 0.1], [1.3, 0.28, 0.74]);
       fx.indicator = indicator(g, 0.9, 2.12, -0.28, 'ledAmber');
+      break;
+    }
+    case 'computer': {
+      // Ops Computer: steel desk, tower, monitor with live code screen, keyboard, mouse, lamp and cable runs
+      P(g, BOX, MATS.steelDark, [0, 0.76, 0.05], [1.7, 0.08, 0.86]);
+      P(g, BOX, MATS.steel, [0, 0.71, 0.05], [1.56, 0.04, 0.74]);
+      for (const x of [-0.76, 0.76]) for (const z of [-0.32, 0.42]) P(g, BOX, MATS.steelDark, [x, 0.38, z], [0.07, 0.76, 0.07]);
+      P(g, BOX, MATS.steelDark, [0.52, 0.38, 0.05], [0.54, 0.62, 0.6]); // drawer unit
+      for (let i = 0; i < 3; i++) { P(g, BOX, MATS.steel, [0.52, 0.2 + i * 0.2, -0.26], [0.46, 0.16, 0.03]); P(g, BOX, MATS.steelLight, [0.52, 0.2 + i * 0.2, -0.29], [0.2, 0.03, 0.03]); }
+      // tower PC under the desk
+      P(g, BOX, MATS.black, [-0.48, 0.36, 0.06], [0.28, 0.58, 0.5]);
+      P(g, BOX, MATS.steelDark, [-0.48, 0.36, -0.19], [0.24, 0.52, 0.03]);
+      P(g, BOX, MATS.ledGreen, [-0.48, 0.55, -0.21], [0.16, 0.025, 0.015]);
+      P(g, BOX, MATS.ledAmber, [-0.48, 0.49, -0.21], [0.1, 0.02, 0.015]);
+      P(g, CYL, MATS.rubber, [-0.48, 0.12, -0.2], [0.1, 0.04, 0.1], [Math.PI / 2, 0, 0]);
+      // monitor
+      const scr = MATS.screen.clone();
+      const scr2 = flat('#63d8f0', { emissive: '#63d8f0', emissiveIntensity: 0.55, roughness: 0.3 });
+      P(g, BOX, MATS.steelDark, [-0.1, 0.93, 0.18], [0.3, 0.03, 0.2]);
+      P(g, CYL, MATS.steel, [-0.1, 1.13, 0.22], [0.06, 0.38, 0.06]);
+      P(g, BOX, MATS.black, [-0.1, 1.44, 0.19], [1.04, 0.62, 0.07]);
+      P(g, BOX, scr, [-0.1, 1.44, 0.15], [0.94, 0.52, 0.02]);
+      for (let i = 0; i < 5; i++) P(g, BOX, MATS.ledGreen, [-0.36 + (i % 2) * 0.12, 1.58 - i * 0.07, 0.137], [0.26 + (i % 3) * 0.12, 0.022, 0.01]);
+      // keyboard + mouse
+      P(g, BOX, MATS.black, [-0.08, 0.81, -0.18], [0.62, 0.035, 0.2], [-0.06, 0, 0]);
+      for (let i = 0; i < 4; i++) P(g, BOX, MATS.steelDark, [-0.08, 0.83, -0.25 + i * 0.045], [0.52, 0.012, 0.022]);
+      P(g, SPH, MATS.black, [0.36, 0.82, -0.18], [0.11, 0.06, 0.16]);
+      // desk lamp and cables
+      P(g, CYL, MATS.steelDark, [0.72, 1.0, 0.28], [0.035, 0.42, 0.035]);
+      P(g, CONE, MATS.steelDark, [0.64, 1.22, 0.22], [0.24, 0.18, 0.24], [0, 0, 0.5]);
+      P(g, SPH, MATS.ledAmber.clone(), [0.6, 1.12, 0.2], [0.08, 0.08, 0.08]);
+      P(g, CYL, MATS.rubber, [-0.34, 0.79, 0.3], [0.025, 0.7, 0.025], [0, 0, Math.PI / 2]);
+      if (level >= 2) { P(g, BOX, MATS.black, [0.54, 1.4, 0.12], [0.42, 0.46, 0.06], [0, -0.35, 0]); P(g, BOX, scr2, [0.54, 1.4, 0.085], [0.36, 0.38, 0.02], [0, -0.35, 0]); }
+      if (level >= 3) { P(g, BOX, MATS.steelDark, [-0.76, 1.0, 0.32], [0.28, 1.72, 0.36]); for (let i = 0; i < 4; i++) { P(g, BOX, MATS.black, [-0.76, 0.38 + i * 0.36, 0.13], [0.2, 0.26, 0.04]); P(g, BOX, MATS.ledGreen, [-0.81, 0.46 + i * 0.36, 0.105], [0.05, 0.02, 0.012]); P(g, BOX, MATS.ledAmber, [-0.73, 0.46 + i * 0.36, 0.105], [0.03, 0.02, 0.012]); } }
+      fx.indicator = indicator(g, 0.32, 1.7, 0.15, 'ledGreen', 0.06);
+      fx.screens = scr;
       break;
     }
     default: {

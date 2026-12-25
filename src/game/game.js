@@ -15,6 +15,7 @@ import { clamp, rand, randInt, pick, shuffle, fmtTime, canAfford, payCost, disco
 import { buildFurnitureMesh } from '../engine/furniture3d.js';
 import { sound } from '../systems/audio.js';
 import { saveProfile } from '../systems/profile.js';
+import { IDLE_UPGRADES, idleUpgradeCost, idleRates, CURRENCY_KEYS as IDLE_CURRENCY_KEYS } from '../data/idle.js';
 
 export class Input {
   constructor() {
@@ -167,7 +168,7 @@ export class Game {
       npc.height = npc.ch.height;
       npc.roomId = room.id; room.kind = 'npc'; room.ownerId = npc.id;
       // balanced starting resources from difficulty profile only; nothing is granted for free during the match
-      npc.resources = { ...(aiDef.startResources || { gash: 70, gold: 24, electric: 8 }) };
+      npc.resources = { ...(aiDef.startResources || { gash: 70, gold: 24, electric: 8, money: 100 }) };
       npc.mats = { ...emptyMaterials(), scrap: { easy: 8, normal: 12, veteran: 16 }[tier], mech_parts: { easy: 1, normal: 2, veteran: 3 }[tier] };
       npc.aiTier = tier;
       world.setDoorOwner(room, npc.id, tier === 'veteran' ? 1 : 0);
@@ -712,6 +713,7 @@ export class Game {
     for (const n of this.npcs) n.update(dt);
     this.world.update(dt, this.time, this.getFocusActor(), this.npcs, this.player?.roomId);
     this.updateProduction(dt);
+    this.updateComputer(dt);
     this.updateAutoDefenses(dt);
     this.updateExpansions();
     this.updateHallTraps(dt);
@@ -967,9 +969,15 @@ export class Game {
     if (item.type === 'turret') { item.on = !item.on; this.refreshRoomDerived(); sound.play('ui'); const on = item.on && powered[item.id]; this.notify(item.on ? (on ? 'Sentry Turret armed.' : 'Sentry Turret armed — but it needs 2 power.') : 'Sentry Turret disarmed.', on || !item.on ? 'good' : 'warn'); return; }
     if (item.type === 'trap') { item.on = !item.on; this.refreshRoomDerived(); sound.play('trap', { volume: 0.4 }); this.notify(item.on ? 'Bear Trap armed.' : 'Bear Trap disarmed.', 'info'); return; }
     if (item.type === 'bed') {
-      if (p.health >= p.maxHealth - 0.5 && p.stamina >= p.maxStamina - 1) { this.notify('You are not hurt or tired.', 'info'); return; }
-      p.startRest(4.0, buffs.restHeal || 20 * item.level); p.startRestHeal = buffs.restHeal || 22; this.stats.rests = (this.stats.rests || 0) + 1;
-      this.notify(`Resting... (+${Math.round(buffs.restHeal || 22)} HP over 4 s). Move or take damage to wake.`, 'info'); sound.play('heal', { volume: 0.35 });
+      if (p.resting) return;
+      const sleepDur = 5.0; const heal = buffs.restHeal || 22; const money = Math.round(furnitureStats('bed', item.level).sleepMoney || 45);
+      p.startRest(sleepDur, heal, money); this.stats.rests = (this.stats.rests || 0) + 1;
+      this.notify(`Sleeping... (+$${money} MONEY · +${Math.round(heal)} HP over ${sleepDur} s). Move or take damage to wake.`, 'info'); sound.play('heal', { volume: 0.35 });
+      return;
+    }
+    if (item.type === 'computer') {
+      if (!powered[item.id]) { this.notify('Ops Computer needs 2 power. Buy and run a generator first.', 'warn'); sound.play('deny'); return; }
+      this.ui?.open('computer', { itemId: item.id });
       return;
     }
     // producers: collect accumulated stock, or switch them on/off when empty
@@ -1027,6 +1035,69 @@ export class Game {
       const before = p.armor; p.armor = Math.min(p.maxArmor, p.armor + (buffs.donArmor || 20)); item.cooldownUntil = now + (buffs.donCooldown || 50);
       this.notify(`Armor equipped: +${Math.round(p.armor - before)} (${Math.round(p.armor)}/${p.maxArmor})`, 'good'); sound.play('craft');
       return;
+    }
+  }
+
+  finishSleep(reward) {
+    const p = this.player; if (!p || !p.alive) return;
+    if (reward > 0) {
+      p.resources.money = (p.resources.money || 0) + reward;
+      this.stats.moneyEarned = (this.stats.moneyEarned || 0) + reward;
+      this.notify(`Woke up rested: +$${reward} MONEY`, 'good'); sound.play('pickup', { volume: 0.5 }); this.hud?.resourceFlash?.();
+    } else this.notify('You feel rested.', 'good');
+  }
+
+  // ============================================================ TAPNET IDLE TERMINAL (OPS COMPUTER)
+  ensureIdle() {
+    const def = { cpu: 0, auto: 0, gpu: 0, taps: 0, earned: 0 };
+    if (!this.profile.idle || typeof this.profile.idle !== 'object') this.profile.idle = { ...def };
+    for (const k of Object.keys(def)) if (typeof this.profile.idle[k] !== 'number') this.profile.idle[k] = def[k];
+    return this.profile.idle;
+  }
+  poweredComputer() {
+    if (!this.world) return null;
+    for (const r of this.baseRooms('player')) {
+      const powered = r.powered || {};
+      for (const f of r.furniture) if (f.type === 'computer' && f.on !== false && !f.sabotaged && powered[f.id]) return f;
+    }
+    return null;
+  }
+  computerOnline() { return !!this.poweredComputer(); }
+  idleRatesFor() {
+    const comp = this.poweredComputer(); const lvl = comp?.level || 1;
+    return idleRates(this.ensureIdle(), lvl, (this.ownBuffs || {}).idleBoost || 0);
+  }
+  tapComputer() {
+    const p = this.player; if (!p || !p.alive) return { ok: false, msg: 'No survivor.' };
+    if (!this.computerOnline()) return { ok: false, msg: 'Ops Computer needs 2 power from a running generator.' };
+    const id = this.ensureIdle(); const gain = this.idleRatesFor().tap;
+    for (const k of IDLE_CURRENCY_KEYS) p.resources[k] = (p.resources[k] || 0) + gain[k];
+    id.taps = (id.taps || 0) + 1; id.earned = (id.earned || 0) + gain.gash + gain.gold + gain.electric + gain.money;
+    this.stats.resourcesGathered = (this.stats.resourcesGathered || 0) + gain.gash + gain.gold + gain.electric;
+    this._idleSaveAt = (this._idleSaveAt || 0) + 1; if (this._idleSaveAt % 5 === 0) saveProfile(this.profile);
+    return { ok: true, gain };
+  }
+  buyIdleUpgrade(key) {
+    const p = this.player; if (!IDLE_UPGRADES[key]) return { ok: false, msg: 'Unknown upgrade.' };
+    if (!this.computerOnline()) return { ok: false, msg: 'Ops Computer needs 2 power from a running generator.' };
+    const id = this.ensureIdle(); const cost = idleUpgradeCost(key, id[key] || 0);
+    if (!this.canPay(cost)) return { ok: false, msg: `Not enough resources. Need ${costToText(cost)}.` };
+    this.pay(cost); id[key] = (id[key] || 0) + 1; saveProfile(this.profile); sound.play('upgrade', { volume: 0.5 });
+    return { ok: true, level: id[key], name: IDLE_UPGRADES[key].name };
+  }
+  updateComputer(dt) {
+    if (!this.player || !this.player.alive) return;
+    const comp = this.poweredComputer(); if (!comp) return;
+    const id = this.ensureIdle(); const rates = this.idleRatesFor();
+    this._idleFrac = this._idleFrac || {};
+    for (const k of IDLE_CURRENCY_KEYS) {
+      const add = rates.idle[k] * dt + (this._idleFrac[k] || 0);
+      const whole = Math.floor(add);
+      if (whole >= 1) {
+        this.player.resources[k] = (this.player.resources[k] || 0) + whole; this._idleFrac[k] = add - whole;
+        id.earned = (id.earned || 0) + whole;
+        if (k !== 'money') this.stats.resourcesGathered = (this.stats.resourcesGathered || 0) + whole;
+      } else this._idleFrac[k] = add;
     }
   }
 
@@ -1097,7 +1168,7 @@ export class Game {
     else n = Math.max(1, Math.round(n * prodBonus));
     item.stock = Math.max(0, (item.stock || 0) - raw); item.genProgress = item.genProgress || 0;
     const key = prod.key; let msg = '';
-    const add = (k, q) => { if (q <= 0) return; if (k === 'research') { p.research = (p.research || 0) + q; this.profile.research.points = p.research; msg += `${msg ? ', ' : ''}+${q} RESEARCH`; } else if (['gash', 'gold', 'electric'].includes(k)) { p.resources[k] = (p.resources[k] || 0) + q; this.stats.resourcesGathered += q; msg += `${msg ? ', ' : ''}+${q} ${prodKeyName(k)}`; } else { p.materials[k] = (p.materials[k] || 0) + q; msg += `${msg ? ', ' : ''}+${q} ${prodKeyName(k)}`; } };
+    const add = (k, q) => { if (q <= 0) return; if (k === 'research') { p.research = (p.research || 0) + q; this.profile.research.points = p.research; msg += `${msg ? ', ' : ''}+${q} RESEARCH`; }     else if (['gash', 'gold', 'electric', 'money'].includes(k)) { p.resources[k] = (p.resources[k] || 0) + q; this.stats.resourcesGathered += q; msg += `${msg ? ', ' : ''}+${q} ${prodKeyName(k)}`; } else { p.materials[k] = (p.materials[k] || 0) + q; msg += `${msg ? ', ' : ''}+${q} ${prodKeyName(k)}`; } };
     add(key, n);
     if (prod.bonusKey) add(prod.bonusKey, Math.max(1, Math.round(n * (prod.bonusRate || 0.5))));
     sound.play('pickup'); this.notify(`Collected from ${def.name}: ${msg}`, 'loot');
@@ -1122,11 +1193,20 @@ export class Game {
           const before = Math.floor(item.stock || 0);
           item.stock = Math.min(st.cap, (item.stock || 0) + st.rate * dt * mult);
           if (Math.floor(item.stock) > before && item.type === 'generator') this.addNoise(room.cx, room.cy, 3 + item.level, room.ownerId, 'generator');
-          // NPCs auto-collect their own producers
-          if (!isOwn && item.type !== 'generator' && Math.floor(item.stock) >= Math.max(1, Math.floor(st.cap * 0.5))) {
-            const owner = this.npcs.find(n => n.id === room.ownerId); const key = FURNITURE_PROD[item.type].key;
+          // NPCs auto-collect their own producers (including generator stock: ELECTRIC + bonus GOLD)
+          if (!isOwn && Math.floor(item.stock) >= Math.max(1, Math.floor(st.cap * 0.5))) {
+            const owner = this.npcs.find(n => n.id === room.ownerId); const pdef = FURNITURE_PROD[item.type]; const key = pdef.key;
             const n = Math.floor(item.stock); item.stock -= n;
-            if (owner) { if (key === 'research') { owner.research = (owner.research || 0) + n; } else if (['gash', 'gold', 'electric'].includes(key)) owner.resources[key] = (owner.resources[key] || 0) + n; else owner.mats = owner.mats || {}, owner.mats[key] = (owner.mats[key] || 0) + n; }
+            if (owner) {
+              if (key === 'research') { owner.research = (owner.research || 0) + n; }
+              else if (['gash', 'gold', 'electric', 'money'].includes(key)) owner.resources[key] = (owner.resources[key] || 0) + n;
+              else { owner.mats = owner.mats || {}; owner.mats[key] = (owner.mats[key] || 0) + n; }
+              if (pdef.bonusKey) {
+                const bn = Math.max(1, Math.round(n * (pdef.bonusRate || 0.5))); const bk = pdef.bonusKey;
+                if (['gash', 'gold', 'electric', 'money'].includes(bk)) owner.resources[bk] = (owner.resources[bk] || 0) + bn;
+                else { owner.mats = owner.mats || {}; owner.mats[bk] = (owner.mats[bk] || 0) + bn; }
+              }
+            }
           }
         } else if (item.type === 'storage') {
           // storage lockers keep their classic slow supply accumulation

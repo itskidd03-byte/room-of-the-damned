@@ -17,15 +17,16 @@ export function costText(cost) {
   if (cost.gash) parts.push(`${cost.gash} GASH`);
   if (cost.gold) parts.push(`${cost.gold} GOLD`);
   if (cost.electric) parts.push(`${cost.electric} ELECTRIC`);
+  if (cost.money) parts.push(`$${cost.money} MONEY`);
   return parts.join(' · ');
 }
 export function canAfford(res, cost) {
   if (!cost) return true;
-  return (res.gash || 0) >= (cost.gash || 0) && (res.gold || 0) >= (cost.gold || 0) && (res.electric || 0) >= (cost.electric || 0);
+  return (res.gash || 0) >= (cost.gash || 0) && (res.gold || 0) >= (cost.gold || 0) && (res.electric || 0) >= (cost.electric || 0) && (res.money || 0) >= (cost.money || 0);
 }
 export function payCost(res, cost) {
   if (!cost) return true;
-  res.gash -= cost.gash || 0; res.gold -= cost.gold || 0; res.electric -= cost.electric || 0;
+  res.gash -= cost.gash || 0; res.gold -= cost.gold || 0; res.electric -= cost.electric || 0; res.money -= cost.money || 0;
   return true;
 }
 export function discountCost(cost, pct) {

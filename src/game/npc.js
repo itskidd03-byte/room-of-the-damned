@@ -582,6 +582,19 @@ export class NPC {
         if (idx >= 0 && this.canAffordScaled(recipes[idx].cost, 1)) { this.payScaled(recipes[idx].cost, 1); this._applyRecipeOut(recipes[idx].out, 1); this.health = Math.min(this.maxHealth, this.health + 22); did = true; }
       }
     }
+    // 6b) Ops Computer: idle/tap income while the terminal has power (same terminal as the player)
+    const comp = all.find(f => f.type === 'computer' && f.on !== false && !f.sabotaged);
+    if (comp && now >= (this.computerAt || 0)) {
+      const pw = computeRoomBuffs(all).powered;
+      if (pw[comp.id]) {
+        const mult = (1 + 0.35 * ((comp.level || 1) - 1)) * (this.aiTier === 'veteran' ? 1.25 : this.aiTier === 'normal' ? 1 : 0.7);
+        this.resources.gash = (this.resources.gash || 0) + Math.round(3 * mult);
+        this.resources.gold = (this.resources.gold || 0) + Math.round(1 * mult);
+        this.resources.electric = (this.resources.electric || 0) + Math.round(1 * mult);
+        this.resources.money = (this.resources.money || 0) + Math.round(4 * mult);
+        this.computerAt = now + 20; did = true;
+      }
+    }
     // 6) production chains: craft materials the base is short on
     if ((this.mats.iron_plate || 0) < 2 || (this.mats.mech_parts || 0) < 2 || (this.mats.ammo_parts || 0) < 2) {
       const chains = [['mechanical_bench', r => r.out?.mats?.mech_parts], ['construction_desk', r => r.out?.mats?.mech_parts || r.out?.mats?.compounds], ['foundry', r => r.out?.mats?.iron_plate || r.out?.mats?.steel_plate], ['chemical_bench', r => r.out?.mats?.compounds], ['recycling_bench', r => r.out?.mats?.scrap || r.out?.mats?.iron_plate]];
@@ -595,6 +608,14 @@ export class NPC {
   }
   tryTacticalChores(now) {
     const g = this.game, w = g.world;
+    // sleep in bed to earn MONEY: NPCs use the same bed rule as the player, upgraded beds pay more
+    const choresFurn = this._baseFurniture();
+    const choreBed = this._bench(choresFurn, 'bed');
+    if (choreBed && now >= (this.bedMoneyAt || 0)) {
+      const reward = Math.round(furnitureStats('bed', choreBed.level).sleepMoney || 45);
+      this.resources.money = (this.resources.money || 0) + reward;
+      this.bedMoneyAt = now + (this.aiTier === 'veteran' ? 16 : this.aiTier === 'normal' ? 22 : 32);
+    }
     // medical station / lab / medkits
     if (this.health < this.maxHealth * 0.6) {
       const all = this._baseFurniture(); const med = this._bench(all, 'med_station') || this._bench(all, 'medical_lab');
@@ -842,11 +863,12 @@ export class NPC {
       }
     }
     // NPC engineering progression: as the match escalates they build the same workshops the player can
-    const advanced = ['scrap_gen', 'mechanical_bench', 'electronics_bench', 'ammo_bench', 'chemical_bench', 'recycling_bench', 'construction_desk', 'armorsmith_bench', 'medical_lab', 'foundry', 'research_lab', 'processor', 'gold_gen', 'recycling_plant', 'data_gen'];
+    const advanced = ['scrap_gen', 'mechanical_bench', 'electronics_bench', 'ammo_bench', 'chemical_bench', 'recycling_bench', 'construction_desk', 'armorsmith_bench', 'medical_lab', 'foundry', 'research_lab', 'processor', 'gold_gen', 'recycling_plant', 'data_gen', 'computer'];
     if (g.phase >= 2 && room.furniture.length < 20) {
       for (const type of advanced) {
         if (room.furniture.some(f => f.type === type)) continue;
         const def = FURNITURE[type]; if (!def) continue;
+        if (type === 'computer' && !room.furniture.some(f => f.type === 'generator' && f.on !== false && !f.sabotaged)) continue;
         if ((def.research === 'mat_steel' || def.research === 'mat_titanium' || def.research === 'mat_iron') && g.phase < 3) continue;
         if (this.canAffordScaled(def.cost, factor) && Math.random() < 0.5) actions.push({ kind: 'add', type, w: 1.1 });
       }
