@@ -16,7 +16,7 @@ import { buildFurnitureMesh } from '../engine/furniture3d.js';
 import { buildWeaponMesh } from '../engine/weapons3d.js';
 import { sound } from '../systems/audio.js';
 import { saveProfile } from '../systems/profile.js';
-import { IDLE_UPGRADES, idleUpgradeCost, idleRates, CURRENCY_KEYS as IDLE_CURRENCY_KEYS } from '../data/idle.js';
+import { IDLE_STAGES, IDLE_STAGES_BY_ID, IDLE_MAX_TIER, normalizeIdle, idleStageCost, idleTierCost, idleStageOpen, idleRates, CURRENCY_KEYS as IDLE_CURRENCY_KEYS } from '../data/idle.js';
 
 export class Input {
   constructor() {
@@ -1071,9 +1071,10 @@ export class Game {
 
   // ============================================================ TAPNET IDLE TERMINAL (OPS COMPUTER)
   ensureIdle() {
-    const def = { cpu: 0, auto: 0, gpu: 0, taps: 0, earned: 0 };
-    if (!this.profile.idle || typeof this.profile.idle !== 'object') this.profile.idle = { ...def };
-    for (const k of Object.keys(def)) if (typeof this.profile.idle[k] !== 'number') this.profile.idle[k] = def[k];
+    const id = this.profile.idle;
+    if (!id || typeof id !== 'object' || !id.stages || !id.tiers || typeof id.stages !== 'object' || typeof id.tiers !== 'object') {
+      this.profile.idle = normalizeIdle(id);
+    }
     return this.profile.idle;
   }
   poweredComputer() {
@@ -1099,13 +1100,28 @@ export class Game {
     this._idleSaveAt = (this._idleSaveAt || 0) + 1; if (this._idleSaveAt % 5 === 0) saveProfile(this.profile);
     return { ok: true, gain };
   }
-  buyIdleUpgrade(key) {
-    const p = this.player; if (!IDLE_UPGRADES[key]) return { ok: false, msg: 'Unknown upgrade.' };
+  buyIdleUpgrade(kind, id) {
+    const p = this.player; if (!p) return { ok: false, msg: 'No survivor.' };
+    if (!IDLE_STAGES_BY_ID[id]) return { ok: false, msg: 'Unknown upgrade.' };
     if (!this.computerOnline()) return { ok: false, msg: 'Ops Computer needs 2 power from a running generator.' };
-    const id = this.ensureIdle(); const cost = idleUpgradeCost(key, id[key] || 0);
-    if (!this.canPay(cost)) return { ok: false, msg: `Not enough resources. Need ${costToText(cost)}.` };
-    this.pay(cost); id[key] = (id[key] || 0) + 1; saveProfile(this.profile); sound.play('upgrade', { volume: 0.5 });
-    return { ok: true, level: id[key], name: IDLE_UPGRADES[key].name };
+    const stage = IDLE_STAGES_BY_ID[id]; const data = this.ensureIdle();
+    if (kind === 'stage') {
+      if (!idleStageOpen(data, id)) { const prev = IDLE_STAGES[stage.index - 1]; return { ok: false, msg: `Unlock ${prev.name} first.` }; }
+      const cost = idleStageCost(id, data.stages[id] || 0);
+      if (!this.canPay(cost)) return { ok: false, msg: `Not enough resources. Need ${costToText(cost)}.` };
+      this.pay(cost); data.stages[id] = (data.stages[id] || 0) + 1; saveProfile(this.profile); sound.play('upgrade', { volume: 0.5 });
+      return { ok: true, kind, id, level: data.stages[id], name: stage.name };
+    }
+    if (kind === 'tier') {
+      if ((data.stages[id] || 0) < 1) return { ok: false, msg: `Unlock ${stage.name} first.` };
+      const tier = data.tiers[id] || 0;
+      if (tier >= IDLE_MAX_TIER) return { ok: false, msg: `${stage.name} is at max tier.` };
+      const cost = idleTierCost(id, tier);
+      if (!this.canPay(cost)) return { ok: false, msg: `Not enough resources. Need ${costToText(cost)}.` };
+      this.pay(cost); data.tiers[id] = tier + 1; saveProfile(this.profile); sound.play('upgrade', { volume: 0.5 });
+      return { ok: true, kind, id, tier: data.tiers[id], name: stage.name };
+    }
+    return { ok: false, msg: 'Unknown upgrade.' };
   }
   updateComputer(dt) {
     if (!this.player || !this.player.alive) return;
@@ -1113,6 +1129,7 @@ export class Game {
     const id = this.ensureIdle(); const rates = this.idleRatesFor();
     this._idleFrac = this._idleFrac || {};
     for (const k of IDLE_CURRENCY_KEYS) {
+      if (!(rates.idle[k] > 0)) { this._idleFrac[k] = 0; continue; }
       const add = rates.idle[k] * dt + (this._idleFrac[k] || 0);
       const whole = Math.floor(add);
       if (whole >= 1) {

@@ -7,7 +7,7 @@ import { fmtTime, escapeHtml, costText, canAfford, clamp, discountCost } from '.
 import { containerName } from '../game/loot.js';
 import { sound } from '../systems/audio.js';
 import { mountSkillTree } from './skilltree.js';
-import { IDLE_UPGRADES, IDLE_KEYS, idleUpgradeCost } from '../data/idle.js';
+import { IDLE_STAGES, IDLE_STAGES_BY_ID, IDLE_MAX_TIER, CURRENCY_KEYS as IDLE_CURRENCY_KEYS, CURRENCY_SYMBOL, CURRENCY_NAME, idleStageCost, idleTierCost, idleTierMult, idleStageOpen, stageOutput } from '../data/idle.js';
 
 const AMMO_TIER = { '9mm': 1, '.357': 1, '.45': 1, '12g': 1, '5.56': 2, '7.62': 2, '.308': 3, '.50': 3, '40mm': 3, rocket: 99 };
 const UPG = (lvl) => ({ gash: 18 + lvl * 16, gold: 8 + lvl * 8, electric: 2 + lvl * 3 });
@@ -305,13 +305,14 @@ export class HUD {
           setT('idle-gash', p.resources.gash); setT('idle-gold', p.resources.gold); setT('idle-electric', p.resources.electric); setT('idle-cash', p.resources.cash);
           setT('res-gash', p.resources.gash); setT('res-gold', p.resources.gold); setT('res-electric', p.resources.electric); setT('res-cash', p.resources.cash);
           const idle = g.ensureIdle(); setT('idle-taps', idle.taps); setT('idle-earned', Math.floor(idle.earned || 0));
-          const fl = this.modalRoot.querySelector('#idle-float'); if (fl) { fl.textContent = `+${r.gain.gash} ◆  +${r.gain.gold} ●  +${r.gain.electric} ⚡  +$${r.gain.cash}`; fl.classList.remove('pop'); void fl.offsetWidth; fl.classList.add('pop'); }
+          const fl = this.modalRoot.querySelector('#idle-float'); if (fl) { fl.textContent = IDLE_CURRENCY_KEYS.filter(k => r.gain[k] > 0).map(k => `+${r.gain[k]} ${CURRENCY_SYMBOL[k]}`).join('  '); fl.classList.remove('pop'); void fl.offsetWidth; fl.classList.add('pop'); }
           this.updateIdleModal();
           sound.play('pickup', { volume: 0.22 });
         } else if (r && r.msg) this.toast(r.msg, 'warn');
         break;
       }
-      case 'idle-buy': { const res = g.buyIdleUpgrade(d.key); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); this.refreshModal(); break; }
+      case 'idle-stage': { const res = g.buyIdleUpgrade('stage', d.key); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); this.refreshModal(); break; }
+      case 'idle-tier': { const res = g.buyIdleUpgrade('tier', d.key); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); this.refreshModal(); break; }
       case 'bench-craft': { const res = g.craftBenchItem(d.bench, Number(d.idx)); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); this.refreshModal(); break; }
       case 'research': run(g.doResearch(d.id)); break;
       case 'craft-weapon': { const res = g.craftWeapon(d.station, d.id); if (res && res.ok === false && res.msg) this.toast(res.msg, 'warn'); this.refreshModal(); break; }
@@ -737,11 +738,34 @@ export class HUD {
     const idle = g.ensureIdle(); const comp = g.poweredComputer(); const online = !!comp; const rates = g.idleRatesFor();
     const lvl = comp?.level || 1; const res = p.resources; const f2 = v => Number(v || 0).toFixed(2);
     const costChips = (cost) => [['gash', '◆'], ['gold', '●'], ['electric', '⚡'], ['cash', '$']].filter(([k]) => cost && cost[k]).map(([k, s]) => `<span class="idle-chip ${k}">${s} ${cost[k]}</span>`).join('');
-    const upCards = IDLE_KEYS.map(k => {
-      const u = IDLE_UPGRADES[k], lv = idle[k] || 0, cost = idleUpgradeCost(k, lv), ok = online && g.canPay(cost);
-      return `<div class="idle-up ${ok ? '' : 'cant'}" data-up="${k}"><div class="idle-up-head"><span class="idle-up-ico">${u.icon}</span><b>${u.name}</b><em>LV ${lv}</em></div><p>${u.desc}</p><button class="btn btn-primary btn-sm idle-buy-btn" data-action="idle-buy" data-key="${k}" ${ok ? '' : 'disabled'}><span class="idle-buy-lbl">UPGRADE</span><span class="idle-cost">${costChips(cost)}</span></button></div>`;
+    const tapTxt = IDLE_CURRENCY_KEYS.filter(k => rates.tap[k] > 0).map(k => `+${rates.tap[k]} ${CURRENCY_SYMBOL[k]}`).join(' · ');
+    const idleTxt = IDLE_CURRENCY_KEYS.map(k => `${f2(rates.idle[k])} ${CURRENCY_SYMBOL[k]}`).join(' · ');
+    const stageCards = IDLE_STAGES.map((s, i) => {
+      const lv = idle.stages[s.id] || 0, tier = idle.tiers[s.id] || 0;
+      const open = idleStageOpen(idle, s.id); const prev = i > 0 ? IDLE_STAGES[i - 1] : null;
+      const sCost = idleStageCost(s.id, lv), sOk = online && open && g.canPay(sCost);
+      const tCost = idleTierCost(s.id, tier), tOk = online && lv > 0 && tier < IDLE_MAX_TIER && g.canPay(tCost);
+      const out = stageOutput(s.id, idle, rates.mult); const cur = idleTierMult(tier); const next = idleTierMult(Math.min(IDLE_MAX_TIER, tier + 1));
+      const sym = CURRENCY_SYMBOL[s.resource];
+      const pips = Array.from({ length: IDLE_MAX_TIER }, (_, k) => `<i class="${k < tier ? 'on' : ''}"></i>`).join('');
+      const prod = lv > 0
+        ? `<b>+${f2(out.rate)} ${sym}/s</b> · tap <b>+${Math.round(out.tap)} ${sym}</b> · tier buff <b>×${cur.toFixed(2)}</b>`
+        : (open ? 'Not built yet. Buy stage level 1 to start this line.' : `Locked. Unlock ${prev.name} first.`);
+      const tierBtn = tier >= IDLE_MAX_TIER
+        ? `<button class="btn btn-secondary btn-sm idle-buy-btn" data-action="idle-tier" data-key="${s.id}" disabled><span class="idle-buy-lbl">TIER MAX</span></button>`
+        : `<button class="btn btn-primary btn-sm idle-buy-btn" data-action="idle-tier" data-key="${s.id}" ${tOk ? '' : 'disabled'}><span class="idle-buy-lbl">TIER ${tier + 1} · ×${next.toFixed(2)}</span><span class="idle-cost">${costChips(tCost)}</span></button>`;
+      const cant = !sOk && !tOk;
+      return `<div class="idle-up idle-stage-card ${cant ? 'cant' : ''} ${open ? '' : 'locked'}" data-up="${s.id}">
+        <div class="idle-up-head"><span class="idle-up-ico">${s.icon}</span><b>${i + 1}. ${s.name}</b><span class="idle-res-badge ${s.resource}">${sym} ${CURRENCY_NAME[s.resource]}</span><em>LV ${lv}</em></div>
+        <div class="idle-tier-row"><span class="idle-tier-pips" title="Tier buff">${pips}</span><span class="idle-tier-lbl">TIER ${tier}/${IDLE_MAX_TIER}${tier < IDLE_MAX_TIER ? ` · next ×${next.toFixed(2)}` : ' · MAX'}</span></div>
+        <p>${s.desc} <span class="idle-prod">${prod}</span></p>
+        <div class="idle-btns">
+          <button class="btn btn-primary btn-sm idle-buy-btn" data-action="idle-stage" data-key="${s.id}" ${sOk ? '' : 'disabled'}><span class="idle-buy-lbl">STAGE +1</span><span class="idle-cost">${costChips(sCost)}</span></button>
+          ${tierBtn}
+        </div>
+      </div>`;
     }).join('');
-    return this._card('modal-lg computer-modal', `TAPNET · OPS COMPUTER MK ${lvl} · ${online ? 'ONLINE' : 'NO POWER'}`, 'IDLE TERMINAL', `
+    return this._card('modal-lg computer-modal', `TAPNET · OPS COMPUTER MK ${lvl} · ${online ? 'ONLINE' : 'NO POWER'}`, 'IDLE TAPPER', `
       <div class="idle-game">
         <div class="res-strip idle-res">
           <span class="res-pill gash">◆ <b id="idle-gash">${res.gash || 0}</b> GASH</span>
@@ -753,18 +777,18 @@ export class HUD {
           <div class="idle-stage">
             <button class="idle-tap-btn" data-action="idle-tap" ${online ? '' : 'disabled'}>
               <span class="idle-tap-title">TAP TO EARN</span>
-              <span class="idle-tap-sub">+${rates.tap.gash} ◆ · +${rates.tap.gold} ● · +${rates.tap.electric} ⚡ · +$${rates.tap.cash}</span>
+              <span class="idle-tap-sub">${tapTxt}</span>
             </button>
             <div class="idle-float" id="idle-float"></div>
-            <div class="idle-read"><span>IDLE INCOME / SEC</span><b>${f2(rates.idle.gash)} ◆ · ${f2(rates.idle.gold)} ● · ${f2(rates.idle.electric)} ⚡ · $${f2(rates.idle.cash)}</b></div>
+            <div class="idle-read"><span>IDLE INCOME / SEC</span><b>${idleTxt}</b></div>
             <div class="idle-stats">TAPS <b id="idle-taps">${idle.taps || 0}</b> · TOTAL EARNED <b id="idle-earned">${Math.floor(idle.earned || 0)}</b></div>
           </div>
           <div class="idle-side">
-            <h3 class="sec-title">UPGRADES <small>tap to buy · no level cap</small></h3>
-            ${upCards}
+            <h3 class="sec-title">STAGE LADDER <small>each stage feeds one resource · tiers buff it</small></h3>
+            <div class="idle-stages">${stageCards}</div>
           </div>
         </div>
-        <p class="idle-hint ${online ? '' : 'warn'}">${online ? 'Tap the pad to earn all four currencies. Idle income runs every second while the computer has power, open or closed. Upgrade buttons turn on as soon as you can afford them.' : 'The Ops Computer needs 2 power. Build a Generator and switch it on to go online.'}</p>
+        <p class="idle-hint ${online ? '' : 'warn'}">${online ? 'Tap the pad to earn the resources of the stages you own. Every stage level adds one producer for its resource. Each tier raises that resource buff: T1 ×1.25, T2 ×1.6, T3 ×2.1, T4 ×2.9, T5 ×4.0. Idle income runs while the computer has power.' : 'The Ops Computer needs 2 power. Build a Generator and switch it on to go online.'}</p>
       </div>`);
   }
 
@@ -776,11 +800,15 @@ export class HUD {
     setT('idle-gash', p.resources.gash); setT('idle-gold', p.resources.gold); setT('idle-electric', p.resources.electric); setT('idle-cash', p.resources.cash || 0);
     const idle = g.ensureIdle(); setT('idle-taps', idle.taps || 0); setT('idle-earned', Math.floor(idle.earned || 0));
     const online = g.computerOnline();
-    this.modalRoot.querySelectorAll('[data-action="idle-buy"]').forEach(btn => {
-      const k = btn.dataset.key; if (!IDLE_UPGRADES[k]) return;
-      const afford = online && g.canPay(idleUpgradeCost(k, idle[k] || 0));
+    this.modalRoot.querySelectorAll('[data-action="idle-stage"],[data-action="idle-tier"]').forEach(btn => {
+      const k = btn.dataset.key; const stage = IDLE_STAGES_BY_ID[k]; if (!stage) return;
+      const kind = btn.dataset.action === 'idle-stage' ? 'stage' : 'tier';
+      let afford;
+      if (kind === 'stage') afford = online && idleStageOpen(idle, k) && g.canPay(idleStageCost(k, idle.stages[k] || 0));
+      else { const t = idle.tiers[k] || 0; afford = online && (idle.stages[k] || 0) > 0 && t < IDLE_MAX_TIER && g.canPay(idleTierCost(k, t)); }
       if (btn.disabled !== !afford) btn.disabled = !afford;
-      const card = btn.closest('.idle-up'); if (card) card.classList.toggle('cant', !afford);
+      const card = btn.closest('.idle-up');
+      if (card) { const anyOk = !!card.querySelector('[data-action="idle-stage"]:not(:disabled), [data-action="idle-tier"]:not(:disabled)'); card.classList.toggle('cant', !anyOk); }
     });
   }
 

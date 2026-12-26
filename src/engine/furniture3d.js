@@ -126,12 +126,291 @@ function buildModelContainer(type, recipe) {
   return g;
 }
 
+// ============================================================ STATION DRESSING
+// Real-model stations get extra procedural hardware around their GLB parts: a proper desk or bench
+// shell, a live screen, keyboard keys, glassware, axles and meshing gear wheels.
+const BRONZE = M('#b0723c', 0.45, 0.55);
+
+function beam(parent, a, b, r, mat, seg = 8) {
+  const A = new THREE.Vector3(a[0], a[1], a[2]), B = new THREE.Vector3(b[0], b[1], b[2]);
+  const len = Math.max(0.001, A.distanceTo(B));
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, seg), mat);
+  m.position.copy(A).add(B).multiplyScalar(0.5);
+  m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), B.clone().sub(A).normalize());
+  parent.add(m); return m;
+}
+
+/** Toothed gear wheel facing +Z: hub, rim, crossed spokes and teeth. */
+function gearWheel(parent, x, y, z, r, thick, teeth, mat, faceY = 0) {
+  const grp = new THREE.Group(); grp.position.set(x, y, z); if (faceY) grp.rotation.y = faceY; parent.add(grp);
+  const hub = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.24, r * 0.24, thick * 1.7, 12), mat); hub.rotation.x = Math.PI / 2; grp.add(hub);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(r * 0.66, r * 0.2, 6, 20), mat); grp.add(rim);
+  for (let i = 0; i < 2; i++) { const sp = new THREE.Mesh(BOX, mat); sp.scale.set(r * 0.8, r * 0.13, thick * 0.7); sp.rotation.z = i * Math.PI / 2; grp.add(sp); }
+  for (let i = 0; i < teeth; i++) {
+    const a = (i / teeth) * Math.PI * 2; const t = new THREE.Mesh(BOX, mat);
+    t.scale.set(r * 0.2, r * 0.24, thick); t.position.set(Math.cos(a) * r * 0.92, Math.sin(a) * r * 0.92, 0); t.rotation.z = a; grp.add(t);
+  }
+  return grp;
+}
+
+function flask(parent, x, y, z, r, liquid, mat = MATS.white) {
+  P(parent, SPH, mat, [x, y + r, z], [r * 2, r * 2, r * 2]);
+  P(parent, CYL, mat, [x, y + r * 2.3, z], [r * 0.7, r * 1.2, r * 0.7]);
+  P(parent, SPH, liquid, [x, y + r * 0.9, z], [r * 1.5, r * 1.2, r * 1.5]);
+}
+
+function decorateComputerDesk(g, fx, level) {
+  // Ops desk shell: wooden top, steel frame, modesty panel, cable tray and a PC tower.
+  P(g, BOX, MATS.wood, [0, 0.763, 0], [1.8, 0.054, 0.86]);
+  P(g, BOX, MATS.steelDark, [0, 0.735, 0], [1.84, 0.022, 0.9]);
+  for (const sx of [-1, 1]) {
+    P(g, BOX, MATS.steelDark, [sx * 0.84, 0.36, 0.34], [0.055, 0.72, 0.055]);
+    P(g, BOX, MATS.steelDark, [sx * 0.84, 0.36, -0.34], [0.055, 0.72, 0.055]);
+    P(g, BOX, MATS.steel, [sx * 0.84, 0.1, 0], [0.05, 0.045, 0.72]);
+  }
+  P(g, BOX, MATS.steelDark, [0, 0.5, 0.4], [1.66, 0.42, 0.03]);
+  P(g, BOX, MATS.steelDark, [0, 0.7, 0.4], [1.62, 0.035, 0.1]);
+  P(g, BOX, MATS.black, [0.56, 0.27, 0.06], [0.24, 0.48, 0.46]);
+  P(g, BOX, MATS.steelDark, [0.56, 0.52, 0.06], [0.26, 0.03, 0.48]);
+  P(g, BOX, flat('#35e0b0', { emissive: '#35e0b0', emissiveIntensity: 0.9 }), [0.56, 0.36, -0.174], [0.03, 0.3, 0.012]);
+  for (let i = 0; i < 3; i++) P(g, BOX, MATS.steel, [0.49 + i * 0.06, 0.44, -0.174], [0.04, 0.012, 0.012]);
+  // Widescreen monitor on a steel neck, with dark terminal panels on the screen.
+  const sm = flat('#2fd8a8', { emissive: '#2fd8a8', emissiveIntensity: 0.95, roughness: 0.22 });
+  P(g, BOX, MATS.black, [0.08, 0.8, 0.16], [0.4, 0.022, 0.22]);
+  beam(g, [0.08, 0.8, 0.2], [0.08, 1.0, 0.24], 0.03, MATS.steelDark);
+  P(g, BOX, MATS.black, [0.08, 1.26, 0.2], [0.98, 0.6, 0.05]);
+  P(g, BOX, MATS.steelDark, [0.08, 1.26, 0.235], [0.86, 0.48, 0.03]);
+  P(g, BOX, sm, [0.08, 1.27, 0.172], [0.9, 0.5, 0.012]);
+  const uiMat = flat('#0c3b30', { roughness: 0.5 });
+  P(g, BOX, uiMat, [0.08, 1.44, 0.164], [0.86, 0.055, 0.012]);
+  for (let i = 0; i < 5; i++) P(g, BOX, uiMat, [-0.26 + i * 0.09, 1.27 - i * 0.012, 0.164], [0.055, 0.11 + i * 0.05, 0.012]);
+  P(g, BOX, uiMat, [0.3, 1.31, 0.164], [0.18, 0.26, 0.012]);
+  fx.screens = sm;
+  const led = flat('#49e07c', { emissive: '#49e07c', emissiveIntensity: 1 });
+  P(g, SPH, led, [0.5, 0.985, 0.17], [0.032, 0.032, 0.032]); fx.indicator = led;
+  // Keyboard with real key rows, mouse pad and mouse, mug, desk lamp, cables.
+  P(g, BOX, MATS.black, [0.08, 0.802, -0.16], [0.58, 0.024, 0.2]);
+  const keys = new THREE.InstancedMesh(BOX, MATS.steelLight, 44);
+  const km = new THREE.Matrix4(); const kq = new THREE.Quaternion(); const ks = new THREE.Vector3(0.036, 0.014, 0.03); const kp = new THREE.Vector3();
+  let ki = 0;
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 11; c++) { kp.set(-0.11 + c * 0.038, 0.821, -0.219 + r * 0.041); km.compose(kp, kq, ks); keys.setMatrixAt(ki++, km); }
+  keys.instanceMatrix.needsUpdate = true; keys.castShadow = false; g.add(keys);
+  P(g, BOX, MATS.clothBlue, [0.56, 0.792, -0.16], [0.26, 0.008, 0.24]);
+  P(g, SPH, MATS.black, [0.56, 0.815, -0.16], [0.075, 0.05, 0.11]);
+  P(g, CYL, MATS.white, [0.7, 0.845, 0.04], [0.09, 0.105, 0.09]);
+  P(g, CYL, MATS.rust, [0.7, 0.872, 0.04], [0.076, 0.03, 0.076]);
+  P(g, new THREE.TorusGeometry(0.035, 0.009, 6, 12), MATS.white, [0.746, 0.845, 0.04], [1, 1, 1]);
+  P(g, CYL, MATS.steelDark, [0.74, 0.8, 0.32], [0.15, 0.022, 0.15]);
+  beam(g, [0.74, 0.81, 0.32], [0.62, 1.2, 0.27], 0.012, MATS.steel);
+  beam(g, [0.62, 1.2, 0.27], [0.46, 1.38, 0.06], 0.012, MATS.steel);
+  P(g, CONE, MATS.steelDark, [0.44, 1.34, 0.02], [0.16, 0.14, 0.16], [0.9, 0, 0.2]);
+  P(g, SPH, flat('#ffe3a8', { emissive: '#ffd27a', emissiveIntensity: 0.9 }), [0.43, 1.29, -0.01], [0.07, 0.07, 0.07]);
+  beam(g, [0.08, 1.02, 0.26], [0.22, 0.8, 0.36], 0.012, MATS.rubber);
+  beam(g, [0.22, 0.8, 0.36], [0.5, 0.5, 0.36], 0.012, MATS.rubber);
+  beam(g, [0.5, 0.5, 0.36], [0.56, 0.42, 0.18], 0.012, MATS.rubber);
+  if (level >= 2) { // headset and a spare drive on the desk
+    P(g, new THREE.TorusGeometry(0.085, 0.014, 6, 16, Math.PI), MATS.black, [-0.62, 1.02, 0.06], [1, 1, 1], [0, Math.PI / 2, 0]);
+    P(g, CYL, MATS.rubber, [-0.6, 0.9, 0.0], [0.07, 0.04, 0.07], [0, 0, Math.PI / 2]);
+    P(g, CYL, MATS.rubber, [-0.6, 0.9, 0.12], [0.07, 0.04, 0.07], [0, 0, Math.PI / 2]);
+    P(g, BOX, MATS.steelDark, [-0.16, 0.8, 0.02], [0.16, 0.022, 0.26]);
+  }
+}
+
+function decorateResearchBench(g, fx, level) {
+  // White lab bench on a steel cabinet with drawers, legs and a reagent shelf.
+  P(g, BOX, MATS.white, [0, 0.87, 0], [1.76, 0.06, 0.9]);
+  P(g, BOX, MATS.steelDark, [0, 0.837, 0], [1.8, 0.025, 0.94]);
+  P(g, BOX, MATS.steelDark, [0, 0.42, 0.02], [1.64, 0.8, 0.78]);
+  P(g, BOX, MATS.black, [0, 0.035, 0.02], [1.5, 0.07, 0.7]);
+  for (const sx of [-1, 1]) P(g, BOX, MATS.white, [sx * 0.84, 0.45, 0.02], [0.035, 0.76, 0.8]);
+  for (let i = 0; i < 3; i++) {
+    P(g, BOX, MATS.steelLight, [-0.52 + i * 0.52, 0.62, -0.375], [0.47, 0.22, 0.022]);
+    P(g, BOX, MATS.steel, [-0.52 + i * 0.52, 0.68, -0.392], [0.2, 0.022, 0.022]);
+  }
+  for (const sx of [-1, 1]) P(g, BOX, MATS.steel, [sx * 0.8, 1.28, 0.4], [0.05, 0.76, 0.05]);
+  P(g, BOX, MATS.white, [0, 1.64, 0.32], [1.66, 0.045, 0.3]);
+  P(g, BOX, flat('#7fe6ff', { emissive: '#7fe6ff', emissiveIntensity: 0.9 }), [0, 1.605, 0.25], [1.5, 0.018, 0.03]);
+  for (let i = 0; i < 6; i++) {
+    const col = ['#49e07c', '#4bd6c8', '#c979e8', '#e8c14a', '#ff8f5a'][i % 5];
+    P(g, CYL, MATS.white, [-0.66 + i * 0.2, 1.72, 0.32], [0.07, 0.13 + (i % 3) * 0.03, 0.07]);
+    P(g, CYL, flat(col, { emissive: col, emissiveIntensity: 0.45, roughness: 0.3 }), [-0.66 + i * 0.2, 1.71, 0.32], [0.056, 0.075, 0.056]);
+  }
+  // Data screen on a steel pole, with dark readout panels.
+  const sm = flat('#35d0c0', { emissive: '#35d0c0', emissiveIntensity: 0.92, roughness: 0.24 });
+  beam(g, [-0.34, 0.9, 0.34], [-0.34, 1.12, 0.32], 0.028, MATS.steelDark);
+  P(g, BOX, MATS.black, [-0.34, 1.34, 0.26], [0.6, 0.4, 0.045]);
+  P(g, BOX, sm, [-0.34, 1.34, 0.232], [0.54, 0.34, 0.012]);
+  const uiMat = flat('#0b3a34', { roughness: 0.5 });
+  P(g, BOX, uiMat, [-0.34, 1.45, 0.224], [0.5, 0.05, 0.012]);
+  for (let i = 0; i < 4; i++) P(g, BOX, uiMat, [-0.5 + i * 0.11, 1.33 - i * 0.01, 0.224], [0.07, 0.12 + i * 0.035, 0.012]);
+  P(g, BOX, uiMat, [-0.12, 1.31, 0.224], [0.14, 0.16, 0.012]);
+  fx.screens = sm;
+  const led = flat('#49e07c', { emissive: '#49e07c', emissiveIntensity: 1 });
+  P(g, SPH, led, [-0.08, 1.165, 0.232], [0.032, 0.032, 0.032]); fx.indicator = led;
+  // Microscope on a weighted base.
+  P(g, BOX, MATS.black, [0.24, 0.922, -0.04], [0.2, 0.045, 0.26]);
+  beam(g, [0.24, 0.94, 0.06], [0.24, 1.3, 0.08], 0.026, MATS.steelLight);
+  beam(g, [0.24, 1.32, 0.08], [0.24, 1.2, -0.06], 0.026, MATS.steelLight);
+  P(g, CYL, MATS.steel, [0.24, 1.1, -0.09], [0.05, 0.2, 0.05], [0.35, 0, 0]);
+  P(g, CYL, MATS.black, [0.24, 1.19, -0.035], [0.036, 0.09, 0.036], [0.35, 0, 0]);
+  P(g, BOX, MATS.steel, [0.24, 1.0, -0.09], [0.16, 0.015, 0.16]);
+  P(g, CYL, MATS.steelDark, [0.15, 1.03, 0.0], [0.05, 0.03, 0.05], [0, 0, Math.PI / 2]);
+  // Glassware and sample rack.
+  flask(g, -0.62, 0.9, -0.2, 0.085, flat('#63e08a', { emissive: '#63e08a', emissiveIntensity: 0.6, roughness: 0.3 }));
+  flask(g, -0.44, 0.9, -0.26, 0.06, flat('#5fc8ff', { emissive: '#5fc8ff', emissiveIntensity: 0.6, roughness: 0.3 }));
+  P(g, BOX, MATS.woodDark, [-0.18, 0.925, -0.28], [0.26, 0.05, 0.09]);
+  for (let i = 0; i < 4; i++) {
+    const col = ['#49e07c', '#e8c14a', '#c979e8', '#ff8f5a'][i];
+    P(g, CYL, MATS.white, [-0.27 + i * 0.06, 0.99, -0.28], [0.032, 0.11 + (i % 2) * 0.03, 0.032]);
+    P(g, CYL, flat(col, { emissive: col, emissiveIntensity: 0.5, roughness: 0.3 }), [-0.27 + i * 0.06, 0.965, -0.28], [0.026, 0.05, 0.026]);
+  }
+  P(g, BOX, MATS.white, [0.13, 0.912, -0.24], [0.24, 0.014, 0.3], [0, 0.14, 0]);
+  P(g, BOX, MATS.steel, [0.13, 0.925, -0.36], [0.12, 0.02, 0.05], [0, 0.14, 0]);
+  for (let i = 0; i < 4; i++) P(g, BOX, MATS.steelLight, [0.1 + i * 0.02, 0.921, -0.3 + i * 0.02], [0.16, 0.006, 0.012], [0, 0.14, 0]);
+  if (level >= 2) { // sample fridge with green glow on the right
+    P(g, BOX, MATS.white, [0.82, 1.12, 0.2], [0.14, 0.46, 0.44]);
+    P(g, BOX, MATS.steelDark, [0.81, 1.12, 0.0], [0.1, 0.34, 0.04]);
+    P(g, BOX, flat('#63e08a', { emissive: '#63e08a', emissiveIntensity: 0.5, roughness: 0.3 }), [0.805, 1.12, -0.024], [0.07, 0.24, 0.012]);
+  }
+  if (level >= 3) { // overhead light bar on a gantry
+    for (const sx of [-1, 1]) beam(g, [sx * 0.7, 0.9, 0.5], [sx * 0.7, 1.98, 0.36], 0.02, MATS.steelLight);
+    P(g, BOX, MATS.steel, [0, 1.98, 0.34], [1.46, 0.05, 0.08]);
+    P(g, BOX, flat('#dff6ff', { emissive: '#cfefff', emissiveIntensity: 0.85 }), [0, 1.95, 0.32], [1.3, 0.028, 0.1]);
+  }
+}
+
+function decorateGearBench(g, fx, level) {
+  // Steel workbench with wood edge, lower shelf, red toolbox, pegboard and a gear drive plate.
+  P(g, BOX, MATS.steel, [0, 0.865, 0], [1.78, 0.07, 0.92]);
+  P(g, BOX, MATS.woodDark, [0, 0.86, -0.47], [1.78, 0.05, 0.025]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(g, BOX, MATS.steelDark, [sx * 0.82, 0.415, sz * 0.38], [0.08, 0.83, 0.08]);
+  P(g, BOX, MATS.steelDark, [0, 0.26, 0], [1.66, 0.035, 0.78]);
+  P(g, BOX, MATS.steelDark, [0, 0.76, 0.44], [1.66, 0.14, 0.035]);
+  P(g, BOX, MATS.red, [-0.36, 0.41, 0.04], [0.52, 0.27, 0.34]);
+  P(g, BOX, MATS.steelDark, [-0.36, 0.555, 0.04], [0.54, 0.03, 0.36]);
+  P(g, BOX, MATS.steel, [-0.36, 0.6, -0.14], [0.2, 0.03, 0.03]);
+  P(g, BOX, MATS.woodDark, [0, 1.42, 0.45], [1.64, 0.8, 0.04]);
+  P(g, BOX, MATS.steelDark, [0, 1.06, 0.46], [1.66, 0.05, 0.06]);
+  for (let i = 0; i < 4; i++) {
+    const x = 0.28 + i * 0.16;
+    P(g, BOX, MATS.steelLight, [x, 1.5, 0.42], [0.035, 0.36 - i * 0.03, 0.035]);
+    P(g, CYL, MATS.steelLight, [x, 1.7 - i * 0.015, 0.42], [0.08, 0.035, 0.08], [Math.PI / 2, 0, 0]);
+  }
+  P(g, BOX, MATS.steelLight, [-0.62, 1.56, 0.42], [0.24, 0.045, 0.035]);
+  P(g, CYL, MATS.wood, [-0.62, 1.36, 0.42], [0.045, 0.36, 0.045]);
+  // Gear drive: steel plate, axles and a brass wheel meshing with the real bronze gear.
+  P(g, BOX, MATS.steelDark, [-0.34, 1.16, 0.19], [0.66, 0.56, 0.035]);
+  P(g, BOX, MATS.steelDark, [-0.34, 0.94, 0.16], [0.74, 0.07, 0.24]);
+  gearWheel(g, -0.06, 1.05, 0.05, 0.115, 0.055, 10, BRONZE);
+  P(g, CYL, MATS.steel, [-0.36, 1.11, 0.13], [0.07, 0.16, 0.07], [Math.PI / 2, 0, 0]);
+  P(g, CYL, MATS.steel, [-0.06, 1.05, 0.13], [0.06, 0.16, 0.06], [Math.PI / 2, 0, 0]);
+  P(g, CYL, MATS.steelLight, [-0.36, 1.11, 0.06], [0.11, 0.045, 0.11], [Math.PI / 2, 0, 0]);
+  P(g, CYL, MATS.steelLight, [-0.06, 1.05, 0.06], [0.085, 0.04, 0.085], [Math.PI / 2, 0, 0]);
+  // Vise at the front left, bolts tray and a loose wrench.
+  P(g, BOX, MATS.steelDark, [-0.62, 0.935, -0.24], [0.26, 0.07, 0.3]);
+  P(g, BOX, MATS.steel, [-0.62, 1.02, -0.3], [0.2, 0.12, 0.08]);
+  P(g, BOX, MATS.steel, [-0.62, 1.02, -0.18], [0.2, 0.12, 0.08]);
+  beam(g, [-0.62, 1.0, -0.34], [-0.62, 0.86, -0.48], 0.014, MATS.steelLight);
+  P(g, BOX, MATS.steelDark, [-0.06, 0.91, -0.31], [0.3, 0.03, 0.18]);
+  for (let i = 0; i < 6; i++) P(g, CYL, MATS.brass, [-0.16 + (i % 3) * 0.07, 0.935, -0.34 + Math.floor(i / 3) * 0.07], [0.04, 0.035, 0.04]);
+  P(g, BOX, MATS.steelLight, [-0.94 + 0.56, 0.915, -0.3], [0.24, 0.02, 0.04], [0, 0.4, 0]);
+  P(g, CYL, MATS.steelLight, [0.02, 0.915, -0.36], [0.07, 0.02, 0.07], [Math.PI / 2, 0, 0]);
+  const led = flat('#ffb347', { emissive: '#ffb347', emissiveIntensity: 1 });
+  P(g, SPH, led, [0.74, 1.78, 0.42], [0.06, 0.06, 0.06]); fx.indicator = led;
+  P(g, BOX, MATS.steelDark, [0.74, 1.72, 0.44], [0.16, 0.1, 0.06]);
+  if (level >= 2) { // idler gear next to the big wheel
+    gearWheel(g, -0.54, 1.32, 0.05, 0.07, 0.045, 8, BRONZE);
+    P(g, CYL, MATS.steel, [-0.54, 1.32, 0.13], [0.04, 0.16, 0.04], [Math.PI / 2, 0, 0]);
+  }
+  if (level >= 3) { // drawer unit under the bench
+    P(g, BOX, MATS.steelDark, [0.42, 0.44, 0.04], [0.56, 0.72, 0.56]);
+    for (let i = 0; i < 3; i++) { P(g, BOX, MATS.steel, [0.42, 0.2 + i * 0.23, -0.25], [0.5, 0.19, 0.025]); P(g, BOX, MATS.steelLight, [0.42, 0.24 + i * 0.23, -0.27], [0.2, 0.02, 0.02]); }
+  }
+}
+
+function decorateElectronicsBench(g, fx, level) {
+  // Steel bench, anti-static mat, oscilloscope shelf, soldering station, boards and a gear motor pair.
+  P(g, BOX, MATS.steel, [0, 0.865, 0], [1.78, 0.07, 0.92]);
+  P(g, BOX, MATS.steelDark, [0, 0.86, -0.47], [1.78, 0.05, 0.025]);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) P(g, BOX, MATS.steelDark, [sx * 0.82, 0.415, sz * 0.38], [0.08, 0.83, 0.08]);
+  P(g, BOX, MATS.steelDark, [0, 0.26, 0], [1.66, 0.035, 0.78]);
+  P(g, BOX, flat('#1f3a33', { roughness: 0.92 }), [0.06, 0.907, -0.1], [1.24, 0.014, 0.56]);
+  P(g, BOX, flat('#2f5a4c', { roughness: 0.9 }), [0.06, 0.912, -0.37], [1.24, 0.012, 0.03]);
+  for (const sx of [-1, 1]) P(g, BOX, MATS.steel, [sx * 0.78, 1.1, 0.36], [0.05, 0.42, 0.05]);
+  P(g, BOX, MATS.steel, [0, 1.3, 0.32], [1.62, 0.04, 0.34]);
+  // Oscilloscope with live screen and knobs.
+  P(g, BOX, MATS.steelDark, [-0.34, 1.55, 0.3], [0.66, 0.44, 0.32]);
+  P(g, BOX, MATS.black, [-0.44, 1.55, 0.135], [0.46, 0.34, 0.025]);
+  const sm = flat('#3fe0b8', { emissive: '#3fe0b8', emissiveIntensity: 0.9, roughness: 0.25 });
+  P(g, BOX, sm, [-0.44, 1.55, 0.112], [0.4, 0.28, 0.012]);
+  fx.screens = sm;
+  const uiMat = flat('#0b3530', { roughness: 0.5 });
+  P(g, BOX, uiMat, [-0.44, 1.62, 0.104], [0.36, 0.035, 0.01]);
+  for (let i = 0; i < 4; i++) P(g, BOX, uiMat, [-0.58 + i * 0.09, 1.52 + (i % 2) * 0.03, 0.104], [0.05, 0.12 - (i % 2) * 0.04, 0.01]);
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2; j++) P(g, CYL, MATS.steelLight, [-0.04 + i * 0.09, 1.64 - j * 0.16, 0.135], [0.05, 0.03, 0.05], [Math.PI / 2, 0, 0]);
+  const led = flat('#49e07c', { emissive: '#49e07c', emissiveIntensity: 1 });
+  P(g, SPH, led, [-0.07, 1.4, 0.135], [0.03, 0.03, 0.03]); fx.indicator = led;
+  // Soldering station and iron.
+  P(g, BOX, MATS.steelDark, [0.44, 0.94, 0.1], [0.2, 0.08, 0.16]);
+  P(g, BOX, MATS.steel, [0.44, 0.985, 0.1], [0.14, 0.015, 0.1]);
+  P(g, CYL, MATS.steelLight, [0.44, 1.03, 0.03], [0.035, 0.11, 0.035]);
+  beam(g, [0.44, 1.02, 0.03], [0.32, 1.16, -0.06], 0.016, MATS.red);
+  beam(g, [0.32, 1.16, -0.06], [0.4, 1.02, 0.0], 0.007, MATS.steelLight);
+  P(g, CYL, MATS.black, [0.54, 0.94, 0.04], [0.04, 0.04, 0.04]);
+  // Circuit boards on the mat with chips, caps and wires to the scope.
+  P(g, BOX, flat('#1f6b3a', { roughness: 0.6 }), [0.1, 0.921, -0.12], [0.34, 0.014, 0.24]);
+  for (let i = 0; i < 4; i++) P(g, BOX, MATS.black, [-0.04 + i * 0.08, 0.936, -0.12 - (i % 2) * 0.05], [0.07, 0.022, 0.05]);
+  for (let i = 0; i < 4; i++) P(g, CYL, MATS.steelLight, [-0.02 + i * 0.07, 0.94, -0.02], [0.03, 0.03, 0.03]);
+  P(g, BOX, MATS.brass, [0.0, 0.93, -0.22], [0.26, 0.008, 0.02]);
+  beam(g, [-0.22, 1.36, 0.14], [-0.04, 1.1, 0.06], 0.008, MATS.red);
+  beam(g, [-0.04, 1.1, 0.06], [0.06, 0.94, -0.1], 0.008, MATS.red);
+  beam(g, [-0.2, 1.36, 0.14], [0.02, 1.06, 0.04], 0.008, MATS.black);
+  beam(g, [0.02, 1.06, 0.04], [0.16, 0.94, -0.14], 0.008, MATS.black);
+  // Gear motor: steel bracket and a small brass wheel meshing with the real gear.
+  P(g, BOX, MATS.steelDark, [-0.28, 1.0, 0.25], [0.34, 0.3, 0.08]);
+  gearWheel(g, -0.2, 0.98, 0.16, 0.06, 0.04, 8, BRONZE);
+  P(g, CYL, MATS.steelDark, [-0.36, 0.98, 0.25], [0.1, 0.24, 0.1], [Math.PI / 2, 0, 0]);
+  // Magnifier lamp.
+  P(g, CYL, MATS.steelDark, [0.74, 0.91, 0.3], [0.13, 0.02, 0.13]);
+  beam(g, [0.74, 0.92, 0.3], [0.66, 1.32, 0.26], 0.012, MATS.steel);
+  beam(g, [0.66, 1.32, 0.26], [0.5, 1.42, 0.06], 0.012, MATS.steel);
+  P(g, new THREE.TorusGeometry(0.11, 0.014, 8, 20), MATS.steel, [0.48, 1.38, 0.02], [1, 1, 1], [0.9, 0, 0.15]);
+  P(g, new THREE.TorusGeometry(0.11, 0.014, 8, 20), MATS.steel, [0.48, 1.38, 0.02], [0.96, 0.96, 0.96], [0.9, 0, 0.15]);
+  // Wire spools at the front right.
+  for (let i = 0; i < 3; i++) {
+    const col = [MATS.red, MATS.black, MATS.steelLight][i];
+    P(g, CYL, col, [0.62 + i * 0.07, 0.94, -0.22 + (i % 2) * 0.05], [0.075, 0.05, 0.075]);
+  }
+  if (level >= 2) { // parts drawer stack under the bench
+    P(g, BOX, MATS.steelDark, [-0.44, 0.44, 0.04], [0.5, 0.72, 0.56]);
+    for (let i = 0; i < 4; i++) { P(g, BOX, MATS.steel, [-0.44, 0.16 + i * 0.18, -0.25], [0.44, 0.14, 0.025]); P(g, BOX, MATS.steelLight, [-0.44, 0.18 + i * 0.18, -0.27], [0.16, 0.02, 0.02]); }
+  }
+  if (level >= 3) { // second display beside the scope
+    P(g, BOX, MATS.black, [0.36, 1.5, 0.2], [0.4, 0.3, 0.04]);
+    P(g, BOX, sm, [0.36, 1.5, 0.176], [0.35, 0.25, 0.012]);
+    P(g, BOX, MATS.steelDark, [0.36, 1.33, 0.22], [0.06, 0.12, 0.06]);
+  }
+}
+
+function decorateModelFurniture(type, g, fx, level) {
+  if (type === 'computer') decorateComputerDesk(g, fx, level);
+  else if (type === 'research_lab') decorateResearchBench(g, fx, level);
+  else if (type === 'mechanical_bench') decorateGearBench(g, fx, level);
+  else if (type === 'electronics_bench') decorateElectronicsBench(g, fx, level);
+  else return;
+  g.traverse(o => { if (o.isMesh) o.castShadow = true; });
+}
+
 /** Build a piece of room furniture. Local origin sits on the floor in the middle of its slot. Front faces -Z. */
 export function buildFurnitureMesh(type, level = 1, item = null) {
   const modelRecipe = FURNITURE_MODELS[type];
   if (modelRecipe) {
     const built = buildModelFurniture(type, level, modelRecipe);
-    if (built) { built.g.userData = { ...built.fx, type, level }; return built.g; }
+    if (built) {
+      decorateModelFurniture(type, built.g, built.fx, level);
+      built.g.userData = { ...built.fx, type, level };
+      return built.g;
+    }
   }
   const g = new THREE.Group();
   const fx = {};

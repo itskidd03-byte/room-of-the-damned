@@ -932,7 +932,24 @@ kbd { display: inline-block; font-family: ui-monospace, "SFMono-Regular", Consol
 .idle-chip.cash { color: #9dffb5; }
 .idle-hint { margin: 10px 0 0; font-size: 11px; color: #8fb5a8; line-height: 1.45; }
 .idle-hint.warn { color: #ffb37a; }
-@media (max-width: 760px) { .idle-grid { grid-template-columns: 1fr; } .idle-tap-btn { padding: 18px 10px; } }
+.idle-res-badge { font-size: 9px; font-weight: 800; letter-spacing: 0.06em; padding: 2px 6px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.2); background: rgba(0, 0, 0, 0.3); white-space: nowrap; }
+.idle-res-badge.gash { color: #7fd6ff; border-color: rgba(127, 214, 255, 0.45); }
+.idle-res-badge.gold { color: #ffd76a; border-color: rgba(255, 215, 106, 0.45); }
+.idle-res-badge.electric { color: #8ff0ff; border-color: rgba(143, 240, 255, 0.45); }
+.idle-res-badge.cash { color: #9dffb5; border-color: rgba(157, 255, 181, 0.45); }
+.idle-stages { display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; padding-right: 3px; }
+.idle-stage-card.locked { opacity: 0.6; }
+.idle-tier-row { display: flex; align-items: center; gap: 7px; }
+.idle-tier-pips { display: inline-flex; gap: 3px; }
+.idle-tier-pips i { width: 14px; height: 6px; border-radius: 2px; background: #1d2c34; border: 1px solid #2c3e48; display: inline-block; }
+.idle-tier-pips i.on { background: linear-gradient(90deg, #ffb347, #ffd76a); border-color: #ffd76a; box-shadow: 0 0 6px rgba(255, 200, 90, 0.55); }
+.idle-tier-lbl { font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; color: #ffcf7a; }
+.idle-prod { color: #bfe8d6; }
+.idle-prod b { color: #e9fff5; }
+.idle-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.idle-btns .idle-buy-btn { padding: 5px 7px; gap: 5px; flex-wrap: wrap; }
+.idle-btns .idle-buy-btn:disabled { background: #18272e; border-color: #2a3d47; color: #8fa8b1; opacity: 1; }
+@media (max-width: 760px) { .idle-grid { grid-template-columns: 1fr; } .idle-tap-btn { padding: 18px 10px; } .idle-stages { max-height: 38vh; } .idle-btns { grid-template-columns: 1fr; } }
 .mat-strip { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
 .mat-pill { font-size: 10px; letter-spacing: 0.03em; padding: 3px 7px; border: 1px solid #56616b; border-radius: 4px; background: rgba(30, 38, 46, 0.6); color: #c8d2da; white-space: nowrap; }
 .mat-pill b { color: #fff; }

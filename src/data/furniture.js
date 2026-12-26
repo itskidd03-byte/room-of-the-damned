@@ -174,7 +174,7 @@ function mk(name, icon, category, desc, activeDesc, cost, baseStats, extra = {})
 }
 Object.assign(FURNITURE, {
   // ---- power & production (all accumulate stock; use E / Collect to gather) ----
-  computer: mk('Ops Computer', '🖥', 'production', 'Buy with ELECTRIC. Runs the TapNet idle terminal: tap to earn GASH, GOLD, ELECTRIC and CASH. Needs 2 power.', 'Open the TapNet terminal: tap for all four currencies and buy permanent upgrades.', { electric: 20, gold: 10, mats: { scrap: 4 } }, { idleBoost: 0.35 }, { power: 2, radius: 0.9, action: 'Use Computer' }),
+  computer: mk('Ops Computer', '🖥', 'production', 'Buy with ELECTRIC. Runs the TapNet idle tapper: every stage feeds one resource (GASH, GOLD, ELECTRIC, CASH) and tiers buff it. Needs 2 power.', 'Open TapNet: tap to earn, buy stage levels and buy tiers for bigger resource buffs.', { electric: 20, gold: 10, mats: { scrap: 4 } }, { idleBoost: 0.35 }, { power: 2, radius: 0.9, action: 'Use Computer' }),
   scrap_gen: mk('Basic Scrap Generator', '♻', 'production', 'Slowly produces scrap from loose debris. Quiet, needs no power.', 'Collect the scrap it has gathered.', { gash: 35, gold: 6 }, { genRate: 0.12, stockCap: 12 }, { radius: 0.8 }),
   gold_gen: mk('Gold Recovery Machine', '🪙', 'production', 'Leaches GOLD from processed scrap. Needs 1 power.', 'Collect the recovered gold.', { gash: 70, gold: 10, electric: 5, mats: { scrap: 8 } }, { genRate: 0.055, stockCap: 8 }, { power: 1, radius: 0.85 }),
   processor: mk('Industrial Resource Processor', '🏭', 'production', 'Processes raw salvage into a steady scrap feed. Needs 1 power.', 'Collect processed scrap.', { gash: 80, gold: 20, electric: 10, mats: { scrap: 10, mech_parts: 1 } }, { genRate: 0.28, stockCap: 24 }, { power: 1, radius: 0.95 }),

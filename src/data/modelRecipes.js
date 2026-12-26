@@ -88,12 +88,11 @@ export const FURNITURE_MODELS = {
     ],
     indicator: [0.24, 0.76, -0.3], screen: [0.24, 0.52, -0.385, 0.2, 0.11],
   },
+  // Retro desktop unit from the real pack stands on the left of the procedural ops desk.
   computer: {
     parts: [
-      benchBase(),
-      p('cyberpunk/Computer.glb', { h: 0.92 }, [0, TOP, 0.02], T, { cloneMats: true }),
+      p('cyberpunk/Computer.glb', { h: 0.4 }, [-0.62, 0.79, 0.1], T - 0.22, { cloneMats: true }),
     ],
-    screenMat: 'Screen',
   },
   scrap_gen: {
     parts: [
@@ -179,14 +178,14 @@ export const FURNITURE_MODELS = {
     ],
     indicator: [0.62, 1.84, -0.16],
   },
+  // Real bronze gear meshes with a procedural brass gear on the drive plate (see decorateModelFurniture).
   mechanical_bench: {
     parts: [
-      benchBase(),
-      p('cyberpunk/Collectible_Gear.glb', { w: 0.34 }, [-0.44, TOP, 0.02], 0.3),
-      p('survival/Battery_Big.glb', { h: 0.3 }, [0.14, TOP, 0.04], 0),
-      rx('rpg_items/Hammer_Double.glb', { len: 0.52 }, [0.46, TOP + 0.05, 0.0], -T / 2, { anchor: 'center' }),
+      p('cyberpunk/Collectible_Gear.glb', { h: 0.42 }, [-0.36, 1.11, 0.04], T, { anchor: 'center', cloneMats: true }),
+      p('cyberpunk/Collectible_Gear.glb', { h: 0.28 }, [0.34, 0.9, 0.16], 0.3, { rot: [T / 2, 0.3, 0] }),
+      p('survival/Battery_Big.glb', { h: 0.26 }, [0.56, 0.9, 0.08], 0),
+      rx('rpg_items/Hammer_Double.glb', { len: 0.46 }, [0.12, 0.94, -0.24], -T / 2, { anchor: 'center' }),
     ],
-    indicator: [-0.62, TOP + 0.09, 0.05],
   },
   foundry: {
     parts: [
@@ -206,22 +205,21 @@ export const FURNITURE_MODELS = {
   },
   electronics_bench: {
     parts: [
-      benchBase(),
-      p('cyberpunk/Collectible_Gear.glb', { w: 0.32 }, [-0.44, TOP, 0.02], 0.2),
-      p('survival/Battery_Big.glb', { h: 0.28 }, [0.42, TOP, 0.04], 0),
-      p('survival/Radio.glb', { w: 0.42 }, [0.0, TOP, 0.1], T + 0.2),
+      p('cyberpunk/Collectible_Gear.glb', { h: 0.22 }, [-0.36, 1.02, 0.16], T, { anchor: 'center', cloneMats: true }),
+      p('survival/Radio.glb', { w: 0.4 }, [-0.58, 0.9, 0.02], T + 0.22),
+      p('survival/Battery_Big.glb', { h: 0.24 }, [0.56, 0.9, 0.12], 0),
     ],
-    indicator: [-0.62, TOP + 0.09, 0.06],
   },
+  // Lab bench top sits at y = 0.9 (procedural cabinet below). Real GLB terminal, sample vessel, potions and logbook sit on it.
   research_lab: {
     parts: [
-      benchBase(),
-      p('sci_fi/Props_ComputerSmall.glb', { h: 0.9 }, [0.4, TOP, 0.16], T),
-      p('rpg_items/Potion1_Filled.glb', { h: 0.22 }, [-0.46, TOP, 0.02], 0),
-      p('rpg_items/Potion2_Filled.glb', { h: 0.2 }, [-0.24, TOP, -0.1], 0),
-      p('rpg_items/Book1_Closed.glb', { w: 0.3 }, [0.0, TOP, 0.1], 0.4, { rot: [0, 0.4, T / 2] }),
+      p('sci_fi/Props_ComputerSmall.glb', { h: 0.44 }, [0.56, 0.9, 0.14], T, { cloneMats: true }),
+      p('sci_fi/Props_Vessel_Short.glb', { h: 0.26 }, [0.56, 1.665, 0.32], 0, { cloneMats: true }),
+      p('rpg_items/Potion1_Filled.glb', { h: 0.2 }, [-0.36, 0.9, 0.02], 0),
+      p('rpg_items/Potion3_Filled.glb', { h: 0.18 }, [-0.2, 0.9, 0.1], 0),
+      p('rpg_items/Potion4_Filled.glb', { h: 0.18 }, [-0.5, 0.9, 0.12], 0),
+      p('rpg_items/Book1_Closed.glb', { len: 0.28 }, [-0.06, 0.92, 0.26], 0.25, { rot: [T / 2, 0.25, 0], anchor: 'center' }),
     ],
-    indicator: [-0.62, TOP + 0.09, 0.06],
   },
   armorsmith_bench: {
     parts: [
