@@ -1,5 +1,5 @@
 import { FURNITURE, FURNITURE_ORDER, DOOR_LEVELS, MAX_FURNITURE, BUILD_CATEGORIES, furnitureStats, furnitureTierName, furnitureLevelText, furnitureProdStats } from '../data/furniture.js';
-import { getWallTier, getDoorTier, nextWallTier, nextDoorTier, WALL_SIDES, WALL_SIDE_NAMES, FURNITURE_PROD, BENCH_TYPES, BENCH_RECIPES, RESEARCH_NODES, RESEARCH_BY_ID, MATERIAL_INFO, MATERIAL_KEYS, costToText as fullCostText, matText, outputText, prodKeyName, researchUnlocked, canAffordFull, discountCostFull, HALL_BARRICADES, HALL_TRAPS, HALL_BARRICADE_KEYS, HALL_TRAP_KEYS, FIRING_PORTS } from '../data/fortification.js';
+import { getWallTier, getDoorTier, nextWallTier, nextDoorTier, WALL_SIDES, WALL_SIDE_NAMES, FURNITURE_PROD, BENCH_TYPES, BENCH_RECIPES, RESEARCH_NODES, RESEARCH_BY_ID, MATERIAL_INFO, MATERIAL_KEYS, costToText as fullCostText, matText, outputText, prodKeyName, researchUnlocked, canAffordFull, discountCostFull, autoCollects, HALL_BARRICADES, HALL_TRAPS, HALL_BARRICADE_KEYS, HALL_TRAP_KEYS, FIRING_PORTS } from '../data/fortification.js';
 import { WEAPONS, WEAPON_LIST, getWeaponStats, RARITY, ATTACHMENTS, AMMO, CATEGORY_NAMES, TRAITS } from '../data/weapons.js';
 import { SKILL_NODES } from '../data/skills.js';
 import { PHASE_DEFS, DIFFICULTIES } from '../data/maps.js';
@@ -514,7 +514,7 @@ export class HUD {
       case 'security': if (item.on === false) return { text: 'OFF', cls: 'off' }; if (!powered[item.id]) return { text: 'NO POWER', cls: 'bad' }; if (g.time < g.scanUntil) return { text: 'SCANNING', cls: 'good' }; return cd > 0 ? { text: `RECHARGE ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
       case 'med_station': if (item.on === false) return { text: 'OFF', cls: 'off' }; if (!powered[item.id]) return { text: 'NO POWER', cls: 'bad' }; return cd > 0 ? { text: `RECHARGE ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
       case 'trap': return item.on !== false ? { text: 'ARMED', cls: 'good' } : { text: 'DISARMED', cls: 'off' };
-      case 'storage': return { text: `${Math.floor(item.stock || 0)} SUPPLIES`, cls: 'info' };
+      case 'storage': return { text: 'AUTO-COLLECT', cls: 'good' };
       case 'barricade': return cd > 0 ? { text: `PATCH ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
       case 'stove': return cd > 0 ? { text: `HOT ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
       case 'armor_stand': return cd > 0 ? { text: `RECHARGE ${Math.ceil(cd)}s`, cls: 'off' } : { text: 'READY', cls: 'good' };
@@ -524,7 +524,7 @@ export class HUD {
         if (item.sabotaged) return { text: 'SABOTAGED', cls: 'bad' };
         if (def?.power > 0 && !powered[item.id]) return { text: 'NO POWER', cls: 'bad' };
         if (item.on === false) return { text: 'OFF', cls: 'off' };
-        if (prod) { const st = furnitureProdStats(item.type, item.level); return { text: `${Math.floor(item.stock || 0)}/${Math.round(st.cap)}`, cls: 'info' }; }
+        if (prod) { if (item.type !== 'generator' && autoCollects(item.type)) return { text: 'AUTO-COLLECT', cls: 'good' }; const st = furnitureProdStats(item.type, item.level); return { text: `${Math.floor(item.stock || 0)}/${Math.round(st.cap)}`, cls: 'info' }; }
         if (def?.bench) return { text: 'READY', cls: 'good' };
         return { text: 'READY', cls: 'good' };
       }
@@ -638,19 +638,19 @@ export class HUD {
       const def = FURNITURE[selItem.type], lv = selItem.level, next = lv + 1;
       const cost = g.getUpgradeCost(selItem), afford = cost && g.canPay(cost);
       const prod = FURNITURE_PROD[selItem.type]; const pr = prod ? furnitureProdStats(selItem.type, lv) : null;
-      const toggleable = prod || ['turret', 'trap', 'generator'].includes(selItem.type);
+      const toggleable = (prod && !autoCollects(selItem.type)) || ['turret', 'trap', 'generator'].includes(selItem.type);
       const idx = room.furniture.indexOf(selItem) + 1;
       detail += `<div class="detail-card">
         <div class="detail-head"><span class="detail-ico">${def.icon}</span><div><h3>${def.name} <small>${furnitureTierName(selItem.type, lv)} · LV ${lv}</small></h3><span class="tag ${this.itemTag(selItem, room).cls}">${this.itemTag(selItem, room).text}</span></div><span class="detail-key">#${idx}${def.power > 0 ? ` · ${def.power} POWER` : ''}</span></div>
         <p class="detail-desc">${def.desc}</p>
-        ${pr ? (selItem.type === 'generator' ? `<div class="prod-line"><span>OUTPUT <b>+${pr.rate.toFixed(2)} ${prodKeyName(pr.key)}/s</b></span><span>BONUS <b>+${pr.bonusRate.toFixed(2)} ${prodKeyName(prod.bonusKey || 'scrap')}/s</b></span><span>PAYS YOU EVERY SECOND</span></div>` : `<div class="prod-line"><span>OUTPUT <b>${(pr.rate * 60).toFixed(2)} ${prodKeyName(pr.key)}/min</b></span><span>STOCK <b>${Math.floor(selItem.stock || 0)} / ${Math.round(pr.cap)}</b></span>${prod.bonusKey ? `<span>BONUS <b>${(pr.bonusRate * 60).toFixed(2)} ${prodKeyName(prod.bonusKey)}/min</b></span>` : `<span>TIER <b>${furnitureTierName(selItem.type, lv)}</b></span>`}</div>`) : ''}
+        ${pr ? (selItem.type === 'generator' ? `<div class="prod-line"><span>OUTPUT <b>+${pr.rate.toFixed(2)} ${prodKeyName(pr.key)}/s</b></span><span>BONUS <b>+${pr.bonusRate.toFixed(2)} ${prodKeyName(prod.bonusKey || 'scrap')}/s</b></span><span>PAYS YOU EVERY SECOND</span></div>` : `<div class="prod-line"><span>OUTPUT <b>${(pr.rate * 60).toFixed(2)} ${prodKeyName(pr.key)}/min</b></span>${autoCollects(selItem.type) ? `<span>AUTO-COLLECT <b>ON</b></span>` : `<span>STOCK <b>${Math.floor(selItem.stock || 0)} / ${Math.round(pr.cap)}</b></span>`}${prod.bonusKey ? `<span>BONUS <b>${(pr.bonusRate * 60).toFixed(2)} ${prodKeyName(prod.bonusKey)}/min</b></span>` : `<span>TIER <b>${furnitureTierName(selItem.type, lv)}</b></span>`}</div>`) : ''}
         <div class="lvl-row"><div class="lvl-box cur"><small>CURRENT · ${furnitureTierName(selItem.type, lv)}</small><span>${furnitureLevelText(selItem.type, lv)}</span></div><div class="lvl-box next"><small>NEXT · ${furnitureTierName(selItem.type, next)}</small><span>${furnitureLevelText(selItem.type, next)}</span></div></div>
         <div class="use-note"><b>Use (E):</b> ${def.activeDesc}${def.power > 0 ? ` <em>Draws ${def.power} power.</em>` : ''}</div>
         ${selItem.type === 'turret' ? `<div class="prod-line"><span>AMMO <b>${selItem.ammo != null ? selItem.ammo : '—'} / ${selItem.ammoMax ?? '—'}</b></span><span>ARMOUR <b>${Math.ceil(selItem.hp ?? 0)} / ${selItem.maxHp ?? 0}</b></span></div>` : ''}
         <div class="detail-actions">
           ${selItem.type === 'turret' && ((selItem.hp != null && selItem.hp < selItem.maxHp - 0.5) || selItem.disabled) ? `<button class="btn btn-secondary btn-sm" data-action="turret-repair" data-id="${selItem.id}">REPAIR TURRET</button>` : ''}
           <button class="btn btn-primary btn-sm" data-action="furn-upgrade" data-id="${selItem.id}" ${afford ? '' : 'disabled'}>UPGRADE → ${furnitureTierName(selItem.type, next)} · ${fullCostText(cost)}</button>
-          <button class="btn btn-secondary btn-sm" data-action="furn-use" data-id="${selItem.id}">${selItem.type === 'generator' ? (selItem.on === false ? 'SWITCH ON' : 'SWITCH OFF') : prod && selItem.type !== 'research_lab' ? 'COLLECT' : def.bench ? 'OPEN' : selItem.type === 'bed' ? (g.player?.resting ? 'GET UP' : 'LIE DOWN') : selItem.type === 'computer' ? 'OPEN TERMINAL' : 'USE'}</button>
+          <button class="btn btn-secondary btn-sm" data-action="furn-use" data-id="${selItem.id}">${selItem.type === 'generator' ? (selItem.on === false ? 'SWITCH ON' : 'SWITCH OFF') : prod && selItem.type !== 'research_lab' ? (autoCollects(selItem.type) ? (selItem.on === false ? 'SWITCH ON' : 'SWITCH OFF') : 'COLLECT') : def.bench ? 'OPEN' : selItem.type === 'bed' ? (g.player?.resting ? 'GET UP' : 'LIE DOWN') : selItem.type === 'computer' ? 'OPEN TERMINAL' : 'USE'}</button>
           ${toggleable ? `<button class="btn btn-ghost btn-sm" data-action="furn-toggle" data-id="${selItem.id}">${selItem.on === false ? 'SWITCH ON' : 'SWITCH OFF'}</button>` : ''}
           <button class="btn btn-ghost btn-sm" data-action="furn-rotate" data-id="${selItem.id}">ROTATE</button>
           <button class="btn btn-ghost btn-sm" data-action="furn-move" data-id="${selItem.id}">MOVE</button>

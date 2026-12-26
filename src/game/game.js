@@ -4,7 +4,7 @@ import { MAPS, MAP_BY_ID, DIFFICULTIES, PHASE_DEFS, MAP_SIZES, ROOM_SIZES } from
 import { computeSkillFx, SKILL_NODES } from '../data/skills.js';
 import { buildCharacter, animateCharacter, setCharacterWeapon } from '../engine/character.js';
 import { FURNITURE, FURNITURE_ORDER, computeRoomBuffs, MAX_FURNITURE, BUILD_CATEGORIES, furnitureStats, furnitureBaseStats, furnitureUpgradeCost, furnitureTierName, furnitureLevelText, doorMaxHp, furnitureProdStats, furnitureValue } from '../data/furniture.js';
-import { getWallTier, getDoorTier, nextWallTier, nextDoorTier, WALL_SIDES, WALL_SIDE_NAMES, FURNITURE_PROD, BENCH_TYPES, BENCH_RECIPES, RESEARCH_NODES, RESEARCH_BY_ID, researchUnlocked, computeResearchFx, bulletClassForWeapon, resolveWallBullet, structureDamage, emptyMaterials, addMaterials, canAffordFull, payFull, scaleCost, discountCostFull, costToText, matText, prodKeyName, outputText, expansionInfo, expansionCost, HALL_BARRICADES, HALL_TRAPS, HALL_BARRICADE_KEYS, HALL_TRAP_KEYS, hallRepairCost, barricadeUpgradeCost, nextPortInfo } from '../data/fortification.js';
+import { getWallTier, getDoorTier, nextWallTier, nextDoorTier, WALL_SIDES, WALL_SIDE_NAMES, FURNITURE_PROD, BENCH_TYPES, BENCH_RECIPES, RESEARCH_NODES, RESEARCH_BY_ID, researchUnlocked, computeResearchFx, bulletClassForWeapon, resolveWallBullet, structureDamage, emptyMaterials, addMaterials, canAffordFull, payFull, scaleCost, discountCostFull, costToText, matText, prodKeyName, outputText, autoCollects, expansionInfo, expansionCost, HALL_BARRICADES, HALL_TRAPS, HALL_BARRICADE_KEYS, HALL_TRAP_KEYS, hallRepairCost, barricadeUpgradeCost, nextPortInfo } from '../data/fortification.js';
 import { AI_TIERS, pickAiTier, normalizeMix, createIntel, summarizeIntel, freshMemory, observePlayer, computeNeeds, pickAction, adaptToPlayer } from './ai.js';
 import { SURVIVOR_NAMES, PERSONALITIES, NPC_LOOKS } from '../data/characters.js';
 import { Player, FISTS, dampAngle } from './player.js';
@@ -879,7 +879,11 @@ export class Game {
           sub = item.sabotaged ? 'Sabotaged — USE to repair (22 GASH, 8 GOLD, 4 ELECTRIC)' : (item.on ? `ON · +${stg.rate.toFixed(2)} ELECTRIC/s · +${stg.bonusRate.toFixed(2)} SCRAP/s — USE to switch OFF` : 'OFF — USE to switch ON');
         } else if (pr) {
           const st = furnitureProdStats(item.type, item.level);
-          sub = `${item.on === false ? 'Switched OFF' : (this.playerRoom.powered?.[item.id] || def.power <= 0 ? `Stock ${Math.floor(item.stock || 0)}/${Math.round(st.cap)} · +${(st.rate * 60).toFixed(1)} ${prodKeyName(pr.key)}/min` : 'NO POWER — needs generator')} · ${def.activeDesc}`;
+          const live = this.playerRoom.powered?.[item.id] || def.power <= 0;
+          const stateText = autoCollects(item.type)
+            ? `${item.on === false ? 'Switched OFF' : (live ? `AUTO-COLLECT · +${(st.rate * 60).toFixed(1)} ${prodKeyName(pr.key)}/min` : 'NO POWER — needs generator')}`
+            : `${item.on === false ? 'Switched OFF' : (live ? `Stock ${Math.floor(item.stock || 0)}/${Math.round(st.cap)} · +${(st.rate * 60).toFixed(1)} ${prodKeyName(pr.key)}/min` : 'NO POWER — needs generator')}`;
+          sub = `${stateText} · ${def.activeDesc}`;
         }
         consider(d, { type: 'furniture', item, room: this.playerRoom, label: `${def.action}: ${def.name} ${tierTag}${item.type === 'generator' ? ` · ${item.on ? 'ON' : 'OFF'}` : ''}`, sub });
       }
@@ -991,9 +995,10 @@ export class Game {
       this.ui?.open('computer', { itemId: item.id });
       return;
     }
-    // producers: collect accumulated stock, or switch them on/off when empty
+    // producers: currency producers only switch on/off; other producers collect accumulated stock
     const prod = FURNITURE_PROD[item.type];
     if (prod && item.type !== 'generator' && item.type !== 'research_lab') {
+      if (autoCollects(item.type)) { this.toggleFurniture(item); return; }
       const st = furnitureProdStats(item.type, item.level);
       if (item.on === false && (item.stock || 0) < 1) { this.toggleFurniture(item); return; }
       if ((item.stock || 0) < 1) { this.notify(`${def.name}: nothing to collect yet (${st.cap} cap). It is still producing.`, 'info'); sound.play('deny'); return; }
@@ -1002,7 +1007,7 @@ export class Game {
     if (def.bench) { this.ui?.open('room', { tab: item.type, itemId: item.id }); return; }
     if (item.type === 'storage') {
       const stock = item.stock || 0; const cap = buffs.stockCap || 60;
-      if (stock < 4) { this.notify(`Storage Locker is still filling (${Math.floor(stock)}/${cap} supplies).`, 'info'); sound.play('deny'); return; }
+      if (stock < 4) { this.notify(`Storage Locker collects supplies automatically (${Math.floor(stock)}/${cap} supplies).`, 'info'); return; }
       const gash = Math.round(stock * 0.62), gold = Math.round(stock * 0.24), electric = Math.round(stock * 0.14);
       p.resources.gash += gash; p.resources.gold += gold; p.resources.electric += electric; item.stock = 0;
       this.stats.resourcesGathered += gash + gold + electric;
@@ -1215,6 +1220,31 @@ export class Game {
     this.refreshRoomDerived();
     return { ok: true, amount: n, key };
   }
+  /** Pay a currency producer's ready stock into the wallet as it fills. The fractional part stays in the machine. */
+  autoCollectProducer(item) {
+    const p = this.player, prod = FURNITURE_PROD[item.type]; if (!p || !prod) return;
+    const raw = Math.floor((item.stock || 0) + 1e-6); if (raw < 1) return;
+    item.stock = Math.max(0, (item.stock || 0) - raw);
+    const n = Math.max(1, Math.round(raw * (1 + Math.max(0, this.ownBuffs.prodBonus || 0))));
+    const credit = (k, q) => {
+      if (q <= 0) return;
+      if (['gash', 'gold', 'electric', 'cash'].includes(k)) {
+        p.resources[k] = (p.resources[k] || 0) + q;
+        if (k !== 'cash') this.stats.resourcesGathered = (this.stats.resourcesGathered || 0) + q;
+      } else { p.materials[k] = (p.materials[k] || 0) + q; }
+    };
+    credit(prod.key, n);
+    if (prod.bonusKey) credit(prod.bonusKey, Math.max(1, Math.round(n * (prod.bonusRate || 0.5))));
+  }
+  /** Convert a Storage Locker's supplies into currency once enough have gathered. */
+  autoCollectStorage(item) {
+    const p = this.player; if (!p || (item.stock || 0) < 4) return;
+    const stock = item.stock || 0;
+    const gash = Math.round(stock * 0.62), gold = Math.round(stock * 0.24), electric = Math.round(stock * 0.14);
+    p.resources.gash += gash; p.resources.gold += gold; p.resources.electric += electric;
+    this.stats.resourcesGathered += gash + gold + electric;
+    item.stock = 0;
+  }
   /** Give passively produced resources to the player or an NPC owner. */
   grantPassive(ownerId, gains) {
     const p = this.player;
@@ -1257,8 +1287,14 @@ export class Game {
           const def = FURNITURE[item.type]; const st = furnitureProdStats(item.type, item.level);
           const ok = item.on !== false && !item.sabotaged && (def.power <= 0 || item.type === 'generator' || powered[item.id]);
           if (!ok) continue;
-          if ((item.stock || 0) >= st.cap) { item.stock = st.cap; item.genProgress = 0; continue; }
           const mult = 1 + (isOwn ? Math.max(0, fx.prodBonus || 0) : 0.25);
+          if (isOwn && autoCollects(item.type)) {
+            // currency producers pay the player directly: stock never waits for a manual Collect
+            item.stock = Math.min(st.cap, (item.stock || 0) + st.rate * dt * mult);
+            this.autoCollectProducer(item);
+            continue;
+          }
+          if ((item.stock || 0) >= st.cap) { item.stock = st.cap; item.genProgress = 0; continue; }
           const before = Math.floor(item.stock || 0);
           item.stock = Math.min(st.cap, (item.stock || 0) + st.rate * dt * mult);
           if (Math.floor(item.stock) > before && item.type === 'generator') this.addNoise(room.cx, room.cy, 3 + item.level, room.ownerId, 'generator');
@@ -1278,9 +1314,10 @@ export class Game {
             }
           }
         } else if (item.type === 'storage') {
-          // storage lockers keep their classic slow supply accumulation
+          // storage lockers keep their classic slow supply accumulation and auto-collect currency for the player
           const cap = isOwn ? (fx.stockCap || 60) : 40; const rate = isOwn ? (fx.stockGen || 0.6) : 0.3;
           item.stock = Math.min(cap, (item.stock || 0) + rate * dt);
+          if (isOwn) this.autoCollectStorage(item);
         }
       }
       // generator heat / noise attracts raids: higher output = louder signature

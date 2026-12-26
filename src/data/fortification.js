@@ -215,6 +215,7 @@ export function computeResearchFx(unlocked = []) {
 
 // ============================================================ PRODUCERS
 // Each producer accumulates stock in item.stock up to its cap. Collecting converts it into the resource/material.
+// Currency producers and the Storage Locker pay the player automatically (see autoCollects).
 export const FURNITURE_PROD = {
   generator: { key: 'electric', rateStat: 'genRate', capStat: 'stockCap', capBase: 12, name: 'Generator', bonusKey: 'scrap', bonusRate: 0.5 },
   scrap_gen: { key: 'scrap', rateStat: 'genRate', capStat: 'stockCap', capBase: 12, name: 'Basic Scrap Generator' },
@@ -227,6 +228,16 @@ export const FURNITURE_PROD = {
   fab_facility: { key: 'titanium_plate', rateStat: 'genRate', capStat: 'stockCap', capBase: 3, name: 'High-Tier Fabrication Facility' },
 };
 export const PRODUCER_TYPES = Object.keys(FURNITURE_PROD);
+// GASH, GOLD, ELECTRIC and CASH are the wallet currencies.
+export const CURRENCY_KEYS = ['gash', 'gold', 'electric', 'cash'];
+export function isCurrencyKey(k) { return CURRENCY_KEYS.includes(k); }
+/** True when a producer or locker gives currency and collects itself without a manual Collect action. */
+export function autoCollects(type) {
+  if (type === 'storage') return true;
+  if (type === 'generator') return true; // generator pays every second already
+  const pr = FURNITURE_PROD[type]; if (!pr) return false;
+  return CURRENCY_KEYS.includes(pr.key) || (!!pr.bonusKey && CURRENCY_KEYS.includes(pr.bonusKey));
+}
 export function prodKeyName(key) {
   if (key === 'electric') return 'ELECTRIC';
   if (key === 'gash') return 'GASH';

@@ -51,8 +51,8 @@ export const FURNITURE = {
   },
   storage: {
     name: 'Storage Locker', icon: '🗄', power: 0, solid: true, radius: 0.85, action: 'Collect Supplies',
-    desc: 'A lockbox that slowly fills with scavenged supplies. Increases carry weight.',
-    activeDesc: 'Collect the supplies that have gathered in the locker.',
+    desc: 'A lockbox that slowly fills with scavenged supplies and turns them into currency automatically. Increases carry weight.',
+    activeDesc: 'The locker collects supplies and pays GASH, GOLD and ELECTRIC automatically.',
     cost: { gash: 30 }, upgradeCosts: [{ gash: 35, gold: 8 }, { gash: 50, gold: 20, electric: 5 }],
     levels: [
       { stats: { carryMax: 8, stockCap: 60, stockGen: 0.6 }, text: 'Carry +8 kg · Locker stock up to 60' },
@@ -173,13 +173,13 @@ function mk(name, icon, category, desc, activeDesc, cost, baseStats, extra = {})
   };
 }
 Object.assign(FURNITURE, {
-  // ---- power & production (all accumulate stock; use E / Collect to gather) ----
+  // ---- power & production (currency producers and the Storage Locker auto-collect; other producers use E / Collect to gather) ----
   computer: mk('Ops Computer', '🖥', 'production', 'Buy with ELECTRIC. Runs the TapNet idle tapper: every stage feeds one resource (GASH, GOLD, ELECTRIC, CASH) and tiers buff it. Needs 2 power.', 'Open TapNet: tap to earn, buy stage levels and buy tiers for bigger resource buffs.', { electric: 20, gold: 10, mats: { scrap: 4 } }, { idleBoost: 0.35 }, { power: 2, radius: 0.9, action: 'Use Computer' }),
   scrap_gen: mk('Basic Scrap Generator', '♻', 'production', 'Slowly produces scrap from loose debris. Quiet, needs no power.', 'Collect the scrap it has gathered.', { gash: 35, gold: 6 }, { genRate: 0.12, stockCap: 12 }, { radius: 0.8 }),
-  gold_gen: mk('Gold Recovery Machine', '🪙', 'production', 'Leaches GOLD from processed scrap. Needs 1 power.', 'Collect the recovered gold.', { gash: 70, gold: 10, electric: 5, mats: { scrap: 8 } }, { genRate: 0.055, stockCap: 8 }, { power: 1, radius: 0.85 }),
+  gold_gen: mk('Gold Recovery Machine', '🪙', 'production', 'Leaches GOLD from processed scrap and pays it to you automatically. Needs 1 power.', 'Switch on or off. Gold and bonus scrap are collected automatically.', { gash: 70, gold: 10, electric: 5, mats: { scrap: 8 } }, { genRate: 0.055, stockCap: 8 }, { power: 1, radius: 0.85 }),
   processor: mk('Industrial Resource Processor', '🏭', 'production', 'Processes raw salvage into a steady scrap feed. Needs 1 power.', 'Collect processed scrap.', { gash: 80, gold: 20, electric: 10, mats: { scrap: 10, mech_parts: 1 } }, { genRate: 0.28, stockCap: 24 }, { power: 1, radius: 0.95 }),
   mining_rig: mk('Advanced Mining Machine', '⛏', 'production', 'Drills industrial material and refines iron plates. Needs 2 power. Requires Iron research.', 'Collect refined iron plates.', { gash: 120, gold: 40, electric: 20, mats: { scrap: 10, mech_parts: 2 } }, { genRate: 0.035, stockCap: 6 }, { power: 2, radius: 0.95, research: 'mat_iron' }),
-  recycling_plant: mk('Automated Recycling Facility', '🔄', 'production', 'Processes collected materials into scrap and a trickle of GASH. Needs 2 power.', 'Collect scrap and GASH.', { gash: 130, gold: 45, electric: 25, mats: { scrap: 14, mech_parts: 2 } }, { genRate: 0.6, stockCap: 36 }, { power: 2, radius: 0.95 }),
+  recycling_plant: mk('Automated Recycling Facility', '🔄', 'production', 'Processes collected materials into scrap and a trickle of GASH. Pays GASH automatically. Needs 2 power.', 'Switch on or off. GASH is collected automatically; scrap waits for a manual Collect.', { gash: 130, gold: 45, electric: 25, mats: { scrap: 14, mech_parts: 2 } }, { genRate: 0.6, stockCap: 36 }, { power: 2, radius: 0.95 }),
   data_gen: mk('Research Data Generator', '💾', 'production', 'Runs simulations and produces research points. Needs 1 power.', 'Collect research data.', { gash: 90, gold: 25, electric: 10, mats: { scrap: 6, elec_parts: 1 } }, { genRate: 0.07, stockCap: 6 }, { power: 1, radius: 0.8 }),
   trade_terminal: mk('Commercial Trade Terminal', '💱', 'production', 'Trade scrap and materials for GASH and GOLD, or buy materials with currency. Needs 1 power.', 'Open the trade terminal.', { gash: 70, gold: 25, electric: 8, mats: { scrap: 4, elec_parts: 1 } }, { yieldMult: 1 }, { power: 1, radius: 0.8, bench: true }),
   fab_facility: mk('High-Tier Fabrication Facility', '🛰', 'production', 'Automatic endgame facility that fabricates titanium plates. Needs 4 power. Requires Endgame Fabrication research.', 'Collect fabricated titanium plates.', { gash: 250, gold: 100, electric: 60, mats: { steel_plate: 6, elec_parts: 4, titanium_plate: 1 } }, { genRate: 0.012, stockCap: 3 }, { power: 4, radius: 0.95, research: 'endgame' }),
