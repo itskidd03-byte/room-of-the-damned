@@ -31,6 +31,7 @@ export class Player {
     this.legHurt = 0; this.hitDir = 1; this.downed = false; this.bleedOut = 0; this.lastAttacker = null;
     this.vault = null; this.vaultCooldown = 0; this.executing = null; this.execT = 0; this.execDur = 1.05; this.execHit = false;
     this.reloadApplied = false; this.reloadStage = 0; this.crawlTurn = 0; this.animSpeed = 0; this.animMoving = false;
+    this.jumpT = -1; this.landT = 0;
     this.ch = null;
   }
 
@@ -171,10 +172,15 @@ export class Player {
     // vault / jump
     if (inp.jumpPressed && this.yOffset <= 0.01 && this.stance !== 'prone' && !this.resting && !this.search && this.stamina > 8) {
       if (this.vaultCooldown <= 0 && this.tryStartVault()) { /* vault started */ }
-      else { this.vy = 3.3; this.yOffset = 0.02; this.stamina = Math.max(0, this.stamina - 7 * (1 - Math.max(0, fxx.staminaCost || 0))); sound.play('melee', { volume: 0.25 }); }
+      else { this.vy = 3.3; this.yOffset = 0.02; this.jumpT = 0; this.stamina = Math.max(0, this.stamina - 7 * (1 - Math.max(0, fxx.staminaCost || 0))); sound.play('melee', { volume: 0.25 }); }
     }
     if (this.vault) { this.updateVault(dt); return; }
-    if (this.yOffset > 0 || this.vy > 0) { this.vy -= 9.8 * dt; this.yOffset += this.vy * dt; if (this.yOffset <= 0) { this.yOffset = 0; this.vy = 0; } }
+    if (this.yOffset > 0 || this.vy > 0) {
+      this.vy -= 9.8 * dt; this.yOffset += this.vy * dt;
+      if (this.yOffset <= 0) { this.yOffset = 0; this.vy = 0; if (this.jumpT >= 0) { this.jumpT = -1; this.landT = 1; } }
+    }
+    if (this.jumpT >= 0) this.jumpT = Math.min(1, this.jumpT + dt / 0.68);
+    this.landT = Math.max(0, this.landT - dt * 4.2);
 
     // input direction
     let mx = 0, mz = 0;
@@ -351,6 +357,7 @@ export class Player {
       downed: this.downed, crawlTurn: this.crawlTurn || 0,
       swapT: this.swapCooldown > 0 ? clamp(this.swapCooldown / 0.34, 0, 1) : 0,
       recoil: this.recoilKick, breath: this.breathAmt,
+      jumpT: this.vault ? -1 : this.jumpT, landT: this.landT,
     });
   }
 
@@ -360,7 +367,7 @@ export class Player {
     this.downed = true; this.health = 0; this.bleedOut = 20; this.lastAttacker = source || this.lastAttacker || 'Loss of blood';
     this.aiming = false; this.sprinting = false; this.reloading = false; this.reloadStage = 0; this.reloadApplied = false;
     this.attackT = -1; this.pendingMelee = false; this.cancelRest(); this.cancelSearch(); this.executing = null;
-    this.stance = 'prone'; this.moving = false; this.animSpeed = 0;
+    this.stance = 'prone'; this.moving = false; this.animSpeed = 0; this.jumpT = -1; this.landT = 0;
     this.game.notify('You are DOWNED. Crawl, use a medkit to get up, or you will bleed out!', 'bad', 4200);
     this.game.emitFeed(`${this.game._sname(source, 'Unknown')} downed you`, 'base');
     sound.play('hurt', { volume: 1 });
@@ -460,7 +467,7 @@ export class Player {
     // ceiling check for the arc height
     const peak = Math.min(1.25, 0.55 + (best.r || 0.4) * 0.9);
     this.vault = { t: 0, dur: 0.55, sx: this.x, sz: this.z, ex, ez, peak };
-    this.vaultCooldown = 0.9; this.faceYaw = Math.atan2(-ux, -uz);
+    this.vaultCooldown = 0.9; this.faceYaw = Math.atan2(-ux, -uz); this.jumpT = -1;
     this.cancelRest(); this.cancelSearch(); this.aiming = false; this.sprinting = false; this.reloading = false;
     this.stamina = Math.max(0, this.stamina - 6 * (1 - Math.max(0, g.skillFx.staminaCost || 0)));
     this.moving = false; this.animSpeed = 0;

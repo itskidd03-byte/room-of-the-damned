@@ -1666,7 +1666,7 @@ export class Game {
     if ((this.livesLeft || 1) > 1) {
       this.livesLeft -= 1;
       p.alive = true; p.downed = false; p.ch.dead = false; p.health = p.maxHealth; p.bleedOut = 0; p.hurtT = 0; p.legHurt = 0;
-      p.stance = 'stand'; p.aiming = false; p.sprinting = false; p.search = null; p.cancelRest(); p.executing = null; p.execT = 0; p.vault = null;
+      p.stance = 'stand'; p.aiming = false; p.sprinting = false; p.search = null; p.cancelRest(); p.executing = null; p.execT = 0; p.vault = null; p.jumpT = -1; p.landT = 0;
       p.stamina = p.maxStamina; p.invulnerableUntil = this.time + 3; p.interact = null;
       const room = this.playerRoom;
       if (room) {
@@ -1680,7 +1680,7 @@ export class Game {
       return;
     }
     p.alive = false; p.health = 0; p.ch.dead = true; p.stance = 'stand'; p.aiming = false; p.sprinting = false; p.search = null; p.cancelRest();
-    p.downed = false; p.executing = null; p.execT = 0; p.vault = null;
+    p.downed = false; p.executing = null; p.execT = 0; p.vault = null; p.jumpT = -1; p.landT = 0;
     this.state = 'dead'; this.deathTime = this.time; this.killerName = label; this.input.clear();
     const living = this.getActors(); this.deathPlacement = living.length + 1;
     this.emitFeed(`${label} eliminated you`, 'death'); sound.play('death', { volume: 1 });
