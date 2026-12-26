@@ -16,6 +16,7 @@ import { buildFurnitureMesh } from '../engine/furniture3d.js';
 import { buildWeaponMesh } from '../engine/weapons3d.js';
 import { sound } from '../systems/audio.js';
 import { saveProfile } from '../systems/profile.js';
+import { storeRun, clearRun } from '../systems/runSave.js';
 import { IDLE_STAGES, IDLE_STAGES_BY_ID, IDLE_MAX_TIER, normalizeIdle, idleStageCost, idleTierCost, idleStageOpen, idleRates, CURRENCY_KEYS as IDLE_CURRENCY_KEYS } from '../data/idle.js';
 
 export class Input {
@@ -82,7 +83,7 @@ export class Game {
   }
 
   // ============================================================ MATCH SETUP
-  startMatch(opts = {}) {
+  startMatch(opts = {}, resume = null) {
     this.cleanup();
     const settings = this.profile.settings;
     this.quality = settings.quality || 'high';
@@ -249,6 +250,15 @@ export class Game {
     this.updateCamera(1);
     this.updateFlashlight();
     sound.startAmbient();
+    if (resume) {
+      try {
+        if (this.applyRunSnapshot(resume)) {
+          this.emitFeed('Run resumed where you left off.', 'info');
+          saveProfile(this.profile);
+          return;
+        }
+      } catch (err) { console.error('Run resume failed', err); clearRun(); }
+    }
     this.emitFeed(`${this.matchOpts.npcCount} survivors. ${this.maxLives > 1 ? `You have ${this.maxLives} lives.` : 'One life.'} Last one standing wins.`, 'info');
     this.emitFeed(`Phase 1 — Survival. ${PHASE_DEFS[0].desc}`, 'phase');
     saveProfile(this.profile);
@@ -726,6 +736,8 @@ export class Game {
     this.updateFx(dt);
     this.updateDetection(dt);
     this.checkEnd();
+    this._runSaveAcc = (this._runSaveAcc || 0) + dt;
+    if (this._runSaveAcc >= 5) { this._runSaveAcc = 0; if (this.state === 'playing' && this.player?.alive) this.saveRunNow(); }
   }
 
   updatePhase() {
@@ -1736,6 +1748,7 @@ export class Game {
     p.alive = false; p.health = 0; p.ch.dead = true; p.stance = 'stand'; p.aiming = false; p.sprinting = false; p.search = null; p.cancelRest();
     p.downed = false; p.executing = null; p.execT = 0; p.vault = null; p.jumpT = -1; p.landT = 0;
     this.state = 'dead'; this.deathTime = this.time; this.killerName = label; this.input.clear();
+    clearRun();
     const living = this.getActors(); this.deathPlacement = living.length + 1;
     this.emitFeed(`${label} eliminated you`, 'death'); sound.play('death', { volume: 1 });
     if (this.flashlight) this.flashlight.intensity = 0;
@@ -2785,6 +2798,7 @@ export class Game {
   endMatch(result, winner, extra = {}) {
     if (this.state === 'ended') return;
     this.state = 'ended'; this.result = result;
+    clearRun();
     const won = result === 'victory';
     const survival = won ? this.time : (this.deathTime || this.time);
     const s = this.profile.stats, p = this.player;
@@ -2804,8 +2818,289 @@ export class Game {
     this.ui?.open('end', data);
   }
 
+  // ============================================================ RUN SAVE / RESUME
+  saveRunNow() {
+    if (this.state !== 'playing' || !this.player?.alive) return false;
+    try { const snap = this.serializeRun(); return snap ? storeRun(snap) : false; }
+    catch (err) { console.error('Run save failed', err); return false; }
+  }
+  serializeRun() {
+    const w = this.world, p = this.player;
+    if (!w || !p || !this.playerRoom || !this.mapDef || this.state !== 'playing' || !p.alive) return null;
+    const roomList = w.rooms.filter(Boolean);
+    const rooms = roomList.map(r => ({
+      id: r.id, kind: r.kind, ownerId: r.ownerId ?? null, discovered: !!r.discovered, claimed: !!r.claimed, built: !!r.built,
+      baseId: r.baseId ?? r.id, extraRoomIds: [...(r.extraRoomIds || [])], tier: r.tier || 1,
+      walls: r.ownerId != null && r.wallSides ? Object.fromEntries(WALL_SIDES.map(side => {
+        const sec = r.wallSides[side]; if (!sec) return [side, null];
+        return [side, { tier: sec.tier || 1, hp: sec.hp, breached: !!sec.breached, port: sec.port ? { level: sec.port.level || 1, hp: sec.port.hp, maxHp: sec.port.maxHp, open: sec.port.open !== false } : null }];
+      })) : null,
+    }));
+    const doors = roomList.filter(r => r.door).map(r => {
+      const d = r.door;
+      return { roomId: r.id, ownerId: d.ownerId ?? null, level: d.level || 0, hp: d.hp, maxHp: d.maxHp, broken: !!d.broken, opened: !!d.opened, breachedByPlayer: !!d.breachedByPlayer, warnUntil: d.warnUntil || 0 };
+    });
+    const furniture = roomList.map(r => ({ roomId: r.id, items: r.furniture.map(f => ({
+      slot: f.slot, type: f.type, level: f.level || 1, rot: f.rot || 0, on: f.on !== false, sabotaged: !!f.sabotaged,
+      px: f.px ?? null, pz: f.pz ?? null, yaw: f.yaw ?? null,
+      stock: Number.isFinite(f.stock) ? f.stock : null, stockMax: f.stockMax ?? null, genProgress: f.genProgress || 0, cooldownUntil: f.cooldownUntil || 0, scanUntil: f.scanUntil || 0,
+      ammo: f.ammo ?? null, ammoMax: f.ammoMax ?? null, hp: f.hp ?? null, maxHp: f.maxHp ?? null, disabled: f.disabled ?? null, reloadAt: f.reloadAt || 0, turretAt: f.turretAt || 0,
+    })) }));
+    const containers = roomList.flatMap(r => (r.containers || []).map(cont => {
+      const spots = r.containerSpots || [];
+      const spot = spots.findIndex(sp => Math.abs(sp.x - cont.x) < 0.05 && Math.abs(sp.z - cont.z) < 0.05);
+      return { roomId: r.id, type: cont.type, spot: spot >= 0 ? spot : null, opened: !!cont.opened, openedBy: cont.openedBy ?? null, looted: !!cont.looted, reservedBy: cont.reservedBy ?? null };
+    }));
+    const barricades = w.barricades.filter(b => !b.broken).map(b => ({ kind: b.kind, a: b.a, b: b.b, ownerId: b.ownerId ?? null, hp: b.hp }));
+    const traps = w.hallTraps.filter(t => t.armed).map(t => ({ kind: t.kind, cell: t.cell, ownerId: t.ownerId ?? null, hp: t.hp, at: t.at || 0 }));
+    const npcs = this.npcs.map(n => ({
+      id: n.id, name: n.name, personalityId: n.personality?.id || 'cautious', skill: n.skill,
+      aggression: n.aggression, fear: n.fear, caution: n.caution, look: { ...n.look }, roomId: n.roomId, homePoint: n.homePoint ? { ...n.homePoint } : null,
+      x: n.x, z: n.z, faceYaw: n.faceYaw || 0, alive: !!n.alive, hidden: !!n.hidden, downed: !!n.downed, bleedOut: n.bleedOut || 0,
+      health: n.health, maxHealth: n.maxHealth, armor: n.armor || 0, resources: { ...(n.resources || {}) }, mats: { ...(n.mats || {}) },
+      weapon: n.weapon ? { ...n.weapon, mods: [...(n.weapon.mods || [])] } : null, ammo: { ...(n.ammo || {}) },
+      kills: n.kills || 0, aiTier: n.aiTier, ai: { ...(n.ai || {}) }, difficulty: { ...(n.difficulty || {}) },
+      alerted: !!n.alerted, alert: n.alert || 0, allyId: n.allyId || null, corpseLooted: !!n.corpseLooted, deadAt: n.deadAt || 0,
+      medkits: n.medkits || 0, outOfAmmo: !!n.outOfAmmo, research: n.research || 0,
+    }));
+    const staff = this.staff.filter(s => s.alive).map(s => ({
+      kind: s.kind, name: s.name, health: s.health, maxHealth: s.maxHealth, armor: s.armor || 0, maxArmor: s.maxArmor || 0,
+      x: s.x, z: s.z, faceYaw: s.faceYaw || 0, look: { ...s.look }, shots: s.shots || 0,
+    }));
+    return {
+      v: 1, savedAt: Date.now(), mapName: this.mapDef.name,
+      opts: { mapId: this.mapDef.id, difficulty: this.difficulty.id, npcCount: this.matchOpts.npcCount, speed: this.matchOpts.speed, bloodHunt: !!this.matchOpts.bloodHunt, mapSize: this.matchOpts.mapSize, roomSize: this.matchOpts.roomSize, resourceDensity: 1, trapDensity: this.trapDensity, mix: { ...(this.matchOpts.mix || {}) }, oneLife: !!this.matchOpts.oneLife },
+      roomId: this.playerRoom.id,
+      core: { time: this.time, phase: this.phase, livesLeft: this.livesLeft, maxLives: this.maxLives, baseTier: this.baseTier, exposure: this.exposure, scanUntil: this.scanUntil, nextHuntPulseAt: this.nextHuntPulseAt, allianceActive: !!this.allianceActive, resourceMult: this.resourceMult, trapDensity: this.trapDensity, noiseCounter: this.noiseCounter, stats: { ...this.stats }, pointAwards: { ...this.pointAwards } },
+      player: {
+        x: p.x, z: p.z, yaw: p.yaw, pitch: p.pitch, faceYaw: p.faceYaw, health: p.health, maxHealth: p.maxHealth, armor: p.armor || 0, maxArmor: p.maxArmor,
+        stamina: p.stamina, maxStamina: p.maxStamina, stance: p.stance, roomId: p.roomId, downed: !!p.downed, inOwnRoom: !!p.inOwnRoom,
+        weapons: p.weapons.map(wp => wp ? { ...wp, mods: [...(wp.mods || [])] } : null), stash: (p.stash || []).map(wp => ({ ...wp, mods: [...(wp.mods || [])] })),
+        activeSlot: p.activeSlot, ammo: { ...(p.ammo || {}) }, medkits: p.medkits || 0, resources: { ...p.resources }, materials: { ...p.materials },
+        research: p.research || 0, flashlight: p.flashlight !== false, fedUntil: p.fedUntil || 0, legHurt: p.legHurt || 0, kills: p.kills || 0, shotsFired: p.shotsFired || 0, stealthKills: p.stealthKills || 0,
+      },
+      rooms, doors, furniture, containers, barricades, traps, npcs, staff,
+      staffMeta: { seq: this._staffSeq || 0, names: { ...(this._staffNames || {}) } },
+      worldMeta: { barricadeSeq: w._barricadeSeq || 1, trapSeq: w._trapSeq || 1 },
+    };
+  }
+  applyRunSnapshot(snap) {
+    const w = this.world, p = this.player, scene = this.scene;
+    if (!snap || !w || !p || !scene) return false;
+    const c = snap.core || {};
+    this.time = Number.isFinite(c.time) ? c.time : this.time;
+    this.phase = c.phase || 1;
+    this.livesLeft = Math.max(1, c.livesLeft || 1);
+    this.maxLives = Math.max(1, c.maxLives || this.maxLives);
+    this.baseTier = c.baseTier || 1;
+    this.exposure = c.exposure || 0;
+    this.scanUntil = c.scanUntil || 0;
+    this.nextHuntPulseAt = c.nextHuntPulseAt || 0;
+    this.allianceActive = !!c.allianceActive;
+    this.resourceMult = Number.isFinite(c.resourceMult) ? c.resourceMult : this.resourceMult;
+    this.trapDensity = Number.isFinite(c.trapDensity) ? c.trapDensity : this.trapDensity;
+    this.stats = { ...this.freshStats(), ...(c.stats || {}) };
+    this.pointAwards = { ...(c.pointAwards || {}) };
+    this.noiseCounter = c.noiseCounter || 1;
+    this.noises = []; this.feed = []; this.timeScale = 1;
+    this.playerIntel = createIntel(); this._intelAt = 0;
+
+    // ----- wipe generated actors and objects
+    for (const n of this.npcs) { try { if (n.ch?.root) scene.remove(n.ch.root); } catch (e) { /* ignore */ } }
+    this.npcs = [];
+    for (const s of this.staff) { try { if (s.ch?.root) scene.remove(s.ch.root); } catch (e) { /* ignore */ } }
+    this.staff = [];
+    for (const cont of w.containers) { try { scene.remove(cont.mesh); } catch (e) { /* ignore */ } }
+    w.containers = [];
+    for (const bc of w.barricades) { try { scene.remove(bc.mesh); } catch (e) { /* ignore */ } }
+    w.barricades = [];
+    for (const tr of w.hallTraps) { try { scene.remove(tr.mesh); } catch (e) { /* ignore */ } }
+    w.hallTraps = [];
+    w._barricadeSeq = 1; w._trapSeq = 1;
+
+    const roomsById = {};
+    for (const r of w.rooms) {
+      if (!r) continue;
+      roomsById[r.id] = r;
+      for (const f of [...r.furniture]) { try { w.removeFurniture(r, f.slot, false); } catch (e) { /* ignore */ } }
+      r.furniture = []; r.slotItems = new Array(MAX_FURNITURE).fill(null); r.containers = []; r.usedContainerSpots = [];
+      r.kind = 'neutral'; r.ownerId = null; r.claimed = false; r.discovered = false; r.built = false; r.baseId = r.id; r.extraRoomIds = []; r.tier = 1;
+      r.raidedByPlayer = false; r.enteredByPlayer = false; r._wallsBuilt = false; r.buffs = {}; r.powered = {};
+      for (const side of WALL_SIDES) {
+        const sec = r.wallSides?.[side]; if (!sec) continue;
+        if (sec.group) { try { scene.remove(sec.group); } catch (e) { /* ignore */ } sec.group = null; }
+        const tier = getWallTier(1);
+        sec.tier = 1; sec.maxHp = tier.hp; sec.hp = tier.hp; sec.breached = false; sec.port = null;
+      }
+      const d = r.door;
+      if (d) {
+        d.ownerId = null; d.level = 0; d.maxHp = getDoorTier(0).hp; d.hp = d.maxHp; d.broken = false; d.opened = false; d.openTarget = 0; d.openAmt = 0; d.breachedByPlayer = false; d.warnUntil = 0;
+        w.updateDoorVisual(d);
+      }
+      try { w.rebuildColliders(r); } catch (e) { /* ignore */ }
+    }
+
+    // ----- rooms, ownership, walls
+    for (const rs of (snap.rooms || [])) {
+      const r = roomsById[rs.id]; if (!r) continue;
+      r.kind = rs.kind || 'neutral'; r.ownerId = rs.ownerId ?? null; r.discovered = !!rs.discovered; r.claimed = !!rs.claimed; r.built = !!rs.built;
+      r.baseId = rs.baseId ?? r.id; r.extraRoomIds = Array.isArray(rs.extraRoomIds) ? [...rs.extraRoomIds] : []; r.tier = rs.tier || 1;
+      if (r.ownerId != null) {
+        w.ensureRoomWalls(r);
+        const walls = rs.walls || {};
+        for (const side of WALL_SIDES) {
+          const ws = walls[side], sec = r.wallSides?.[side]; if (!ws || !sec) continue;
+          w.setWallTier(r, side, ws.tier || 1, ws.hp);
+          sec.breached = !!ws.breached;
+          sec.port = ws.port ? { level: ws.port.level || 1, hp: ws.port.hp, maxHp: ws.port.maxHp, open: ws.port.open !== false } : null;
+          w.refreshWallSide(r, side);
+        }
+      }
+    }
+    // ----- doors
+    for (const ds of (snap.doors || [])) {
+      const r = roomsById[ds.roomId], d = r?.door; if (!d) continue;
+      const tier = getDoorTier(ds.level || 0);
+      d.ownerId = ds.ownerId ?? null; d.level = ds.level || 0; d.maxHp = ds.maxHp || tier.hp;
+      d.hp = Math.max(0, Math.min(d.maxHp, ds.hp != null ? ds.hp : d.maxHp));
+      d.broken = !!ds.broken || d.hp <= 0; d.opened = !!ds.opened; d.openTarget = d.opened ? 1 : 0; d.openAmt = d.opened ? 1 : 0;
+      d.breachedByPlayer = !!ds.breachedByPlayer; d.warnUntil = ds.warnUntil || 0;
+      w.updateDoorVisual(d);
+    }
+    // ----- furniture
+    for (const fs of (snap.furniture || [])) {
+      const r = roomsById[fs.roomId]; if (!r) continue;
+      for (const f of (fs.items || [])) {
+        const item = w.addFurniture(r, { type: f.type, level: f.level || 1, rot: f.rot || 0, on: f.on !== false, sabotaged: !!f.sabotaged,
+          px: f.px ?? null, pz: f.pz ?? null, yaw: f.yaw ?? null, stock: f.stock != null ? f.stock : undefined, stockMax: f.stockMax != null ? f.stockMax : undefined,
+          genProgress: f.genProgress || 0, cooldownUntil: f.cooldownUntil || 0 }, f.slot);
+        if (!item) continue;
+        if (item.type === 'turret') {
+          this._ensureTurretState(item);
+          if (f.maxHp != null) item.maxHp = f.maxHp;
+          if (f.hp != null) item.hp = Math.min(item.maxHp, f.hp);
+          if (f.ammoMax != null) item.ammoMax = f.ammoMax;
+          if (f.ammo != null) item.ammo = f.ammo;
+          if (f.disabled != null) item.disabled = !!f.disabled;
+          item.reloadAt = f.reloadAt || 0; item.turretAt = f.turretAt || 0;
+        } else {
+          if (f.ammo != null) item.ammo = f.ammo;
+          if (f.hp != null) item.hp = f.hp;
+          if (f.stock != null) item.stock = f.stock;
+          if (f.stockMax != null) item.stockMax = f.stockMax;
+        }
+        item.scanUntil = f.scanUntil || 0;
+      }
+    }
+    // ----- containers
+    for (const cs of (snap.containers || [])) {
+      const r = roomsById[cs.roomId]; if (!r) continue;
+      const cont = w.addContainer(r, cs.type, cs.spot != null ? cs.spot : null); if (!cont) continue;
+      cont.opened = !!cs.opened; cont.openedBy = cs.openedBy ?? null; cont.looted = !!cs.looted; cont.reservedBy = cs.reservedBy ?? null;
+      if (cont.opened) w.openContainer(cont, true);
+    }
+    // ----- hallway barricades and traps
+    for (const bs of (snap.barricades || [])) {
+      const def = HALL_BARRICADES[bs.kind]; if (!def) continue;
+      const bc = w.placeBarricade(bs.kind, bs.a, bs.b, bs.ownerId ?? null, def, bs.hp != null ? bs.hp : null);
+      if (bc) w.refreshBarricade(bc);
+    }
+    for (const ts of (snap.traps || [])) {
+      const def = HALL_TRAPS[ts.kind]; if (!def) continue;
+      const cc = w.cellCenter(ts.cell);
+      const tr = w.placeHallTrap(ts.kind, cc.x, cc.z, ts.cell, ts.ownerId ?? null, def);
+      if (tr) { if (ts.hp != null) tr.hp = ts.hp; tr.at = ts.at || 0; }
+    }
+    w._barricadeSeq = Math.max(1, snap.worldMeta?.barricadeSeq || 1);
+    w._trapSeq = Math.max(1, snap.worldMeta?.trapSeq || 1);
+
+    // ----- survivors
+    for (const ns of (snap.npcs || [])) {
+      const room = roomsById[ns.roomId]; if (!room) continue;
+      const pers = PERSONALITIES.find(x => x.id === ns.personalityId) || PERSONALITIES[0];
+      const npc = new NPC(this, { id: ns.id, name: ns.name, personality: pers, skill: ns.skill, look: { ...ns.look }, room,
+        weapon: { ...ns.weapon, mods: [...(ns.weapon?.mods || [])] }, armor: ns.armor || 0, ai: ns.ai || {}, aiTier: ns.aiTier || 'normal',
+        difficulty: { ...(this.difficulty || {}), ...(ns.difficulty || {}) } });
+      Object.assign(npc, {
+        aggression: ns.aggression ?? npc.aggression, fear: ns.fear ?? npc.fear, caution: ns.caution ?? npc.caution,
+        x: ns.x, z: ns.z, faceYaw: ns.faceYaw || 0, alive: ns.alive !== false, hidden: !!ns.hidden, downed: !!ns.downed, bleedOut: ns.bleedOut || 0,
+        health: ns.health != null ? ns.health : npc.health, maxHealth: ns.maxHealth || npc.maxHealth,
+        armor: ns.armor || 0, resources: { ...(npc.resources || {}), ...(ns.resources || {}) }, mats: { ...(npc.mats || {}), ...(ns.mats || {}) },
+        ammo: { ...(ns.ammo || {}) }, kills: ns.kills || 0, aiTier: ns.aiTier || npc.aiTier,
+        alerted: !!ns.alerted, alert: ns.alert || 0, allyId: ns.allyId || null, corpseLooted: !!ns.corpseLooted, deadAt: ns.deadAt || 0,
+        medkits: ns.medkits || 0, outOfAmmo: !!ns.outOfAmmo, research: ns.research || 0,
+        mode: 'room', task: null, path: null, target: null, lastSeen: null, searchContainer: null, stimulus: null, lastAttacker: null,
+        thinkAt: this.time + rand(0.2, 1.0), perceiveAt: 0, obsAt: 0, craftAt: 0, hallAt: 0, lastNoiseId: this.noiseCounter,
+        nextOutingAt: this.time + rand(1.0, 3.5), ignoreUntil: 0, fleeFrom: null, restUntil: 0,
+      });
+      if (ns.homePoint) npc.homePoint = { ...ns.homePoint };
+      npc.roomId = room.id; npc.ownerRoom = room;
+      if (ns.health != null) npc.health = ns.health;
+      if (ns.maxHealth) npc.maxHealth = ns.maxHealth;
+      if (!npc.alive) { npc.mode = 'dead'; npc.ch.dead = true; npc.downed = false; }
+      else if (npc.downed) { npc.mode = 'downed'; npc.stance = 'prone'; npc.ch.dead = false; }
+      else { npc.mode = 'room'; npc.downed = false; npc.ch.dead = false; }
+      npc.ch.root.position.set(npc.x, 0, npc.z); npc.ch.root.rotation.y = npc.faceYaw;
+      if (npc.hidden && npc.ch.root.parent) scene.remove(npc.ch.root);
+      this.npcs.push(npc);
+    }
+
+    // ----- hired staff
+    if (snap.staffMeta) { this._staffSeq = snap.staffMeta.seq || 0; this._staffNames = { worker: 0, guard: 0, ...(snap.staffMeta.names || {}) }; }
+    for (const ss of (snap.staff || [])) {
+      const s = this.spawnStaff(ss.kind === 'guard' ? 'guard' : 'worker'); if (!s) continue;
+      Object.assign(s, { name: ss.name || s.name, alive: true, health: ss.health, maxHealth: ss.maxHealth || s.maxHealth, armor: ss.armor || 0, maxArmor: ss.maxArmor != null ? ss.maxArmor : s.maxArmor,
+        x: ss.x, z: ss.z, faceYaw: ss.faceYaw || 0, shots: ss.shots || 0, benchId: null, path: null, pathIdx: 0, pathGoal: null, thinkAt: 0, repathAt: 0, workAt: 0, fireAt: 0 });
+      if (ss.look) { s.look = { ...ss.look }; this.refreshStaffLook(s); }
+      s.ch.root.position.set(s.x, 0, s.z); s.ch.root.rotation.y = s.faceYaw;
+      if (s.kind === 'worker') this.ensureWorkerBench(s);
+    }
+
+    // ----- player
+    const ps = snap.player || {};
+    p.weapons = (Array.isArray(ps.weapons) ? ps.weapons : [null, null, null, null]).map(wp => wp ? { ...wp, mods: [...(wp.mods || [])] } : null);
+    p.stash = (ps.stash || []).map(wp => wp ? { ...wp, mods: [...(wp.mods || [])] } : null);
+    p.ammo = { ...(ps.ammo || {}) };
+    p.resources = { gash: 0, gold: 0, electric: 0, cash: 0, ...(ps.resources || {}) };
+    p.materials = { ...emptyMaterials(), ...(ps.materials || {}) };
+    p.research = ps.research || 0;
+    this.profile.research.points = p.research;
+    Object.assign(p, {
+      x: ps.x ?? p.x, z: ps.z ?? p.z, yaw: ps.yaw ?? p.yaw, pitch: ps.pitch ?? p.pitch, faceYaw: ps.faceYaw ?? p.faceYaw,
+      health: ps.health != null ? ps.health : p.health, maxHealth: ps.maxHealth || p.maxHealth, armor: ps.armor || 0, maxArmor: ps.maxArmor || p.maxArmor,
+      stamina: ps.stamina != null ? ps.stamina : p.stamina, maxStamina: ps.maxStamina || p.maxStamina, stance: ps.stance || 'stand',
+      roomId: ps.roomId ?? snap.roomId, inOwnRoom: !!ps.inOwnRoom, activeSlot: Math.max(0, Math.min(3, ps.activeSlot || 0)),
+      medkits: ps.medkits || 0, flashlight: ps.flashlight !== false, fedUntil: ps.fedUntil || 0, legHurt: ps.legHurt || 0,
+      kills: ps.kills || 0, shotsFired: ps.shotsFired || 0, stealthKills: ps.stealthKills || 0,
+      alive: true, downed: false, bleedOut: 0, hurtT: 0, resting: false, restEnd: 0, restCash: 0, restAccum: 0, restEarned: 0,
+      search: null, executing: null, execT: 0, vault: null, jumpT: -1, landT: 0, yOffset: 0, vy: 0,
+      reloading: false, reloadTimer: 0, reloadTotal: 0, reloadStage: 0, reloadApplied: false, burstRemaining: 0, bloom: 0, recoilKick: 0,
+      attackT: -1, pendingMelee: false, fireCooldown: 0, swapCooldown: 0, aiming: false, sprinting: false, moving: false, animSpeed: 0,
+      invulnerableUntil: this.time + 1.5, interact: null, lastAttacker: null, brokenMsgAt: -10, autoReloadAt: -10, lastCombatTime: -20, lastShotTime: -10,
+      stanceLock: 0, staminaLock: 0, medCooldown: 0, breachCooldown: 0, vaultCooldown: 0, hidenTimer: 0,
+    });
+    if (ps.downed) { p.health = Math.max(25, Math.round(p.maxHealth * 0.35)); p.stance = 'crouch'; }
+    if (p.health <= 0) p.health = Math.max(1, Math.round(p.maxHealth * 0.25));
+    p.ch.dead = false; p.ch.root.visible = true;
+    p.ch.root.position.set(p.x, 0, p.z); p.ch.root.rotation.y = p.faceYaw;
+    p.refreshActiveMesh(true);
+
+    this.playerRoom = roomsById[snap.roomId] || roomsById[ps.roomId] || this.playerRoom;
+    if (this.playerRoom) p.roomId = this.playerRoom.id;
+    this.refreshRoomDerived();
+    for (const r of w.rooms) { if (r && r.furniture?.length) w.syncFurnitureState(r, r.ownerId === 'player' ? this.skillFx : {}); }
+    this._lastRoomId = -1; this._camInit = false; this._specInit = false; this._runSaveAcc = 0;
+    this.state = 'playing';
+    this.updateCamera(1);
+    this.updateFlashlight();
+    return true;
+  }
+
   // ============================================================ STATE SAVE FOR EXIT
   abandonMatch() {
+    if (this.state === 'playing' && this.player?.alive) {
+      try { this.saveRunNow(); } catch (e) { /* ignore */ }
+    }
     if (this.state === 'playing' || this.state === 'dead' || this.state === 'spectating') {
       // Persist partial progress
       saveProfile(this.profile);

@@ -1,6 +1,7 @@
 import { DEFAULT_APPEARANCE } from '../data/characters.js';
 import { defaultSkills } from '../data/skills.js';
 import { idleDefaults } from '../data/idle.js';
+import { clearRun } from './runSave.js';
 
 const KEY = 'rotd_last_man_v1';
 
@@ -47,6 +48,7 @@ export function saveProfile(profile) {
 
 export function resetProfile() {
   try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ }
+  clearRun();
   return defaultProfile();
 }
 

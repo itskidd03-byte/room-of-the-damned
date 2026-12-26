@@ -12,6 +12,7 @@ import { BRANCHES } from '../data/skills.js';
 import { buildCharacter, animateCharacter } from '../engine/character.js';
 import { fmtTime, escapeHtml, costText, clamp } from '../systems/util.js';
 import { saveProfile, resetProfile } from '../systems/profile.js';
+import { loadRun } from '../systems/runSave.js';
 import { sound } from '../systems/audio.js';
 import { mountSkillTree } from './skilltree.js';
 
@@ -136,6 +137,7 @@ export class Menu {
       case 'bloodhunt': this.setup.bloodHunt = !this.setup.bloodHunt; this._persistSetup(); sound.play('ui'); this.render(); break;
       case 'onelife': this.setup.oneLife = !this.setup.oneLife; this._persistSetup(); sound.play('ui'); this.render(); break;
       case 'start': this._persistSetup(); sound.init(); sound.play('ui'); this.app.startMatch({ ...this.setup }); break;
+      case 'continue': sound.init(); sound.play('ui'); this.app.continueRun(); break;
       case 'char-random': this._randomChar(); break;
       case 'sound': this.profile.settings.muted = !this.profile.settings.muted; saveProfile(this.profile); this.app.applySettings?.(); sound.play('ui'); this.render(); break;
       case 'fps': case 'perf': this.profile.settings.showPerf = this.profile.settings.showPerf === false; saveProfile(this.profile); this.app.applySettings?.(); this.render(); break;
@@ -236,6 +238,9 @@ export class Menu {
   _homeHTML() {
     const st = this.profile.stats, pts = this.profile.skills.points;
     const winRate = st.matches ? Math.round(st.wins / st.matches * 100) : 0;
+    const saved = loadRun();
+    const aliveSaved = saved ? (saved.npcs || []).filter(n => n.alive).length + 1 : 0;
+    const savedLine = saved ? `<div class="continue-note">${escapeHtml(saved.mapName || 'Saved run')} · ${fmtTime(saved.core?.time || 0)} · PHASE ${saved.core?.phase || 1} · ${aliveSaved} ALIVE</div>` : '';
     return `<div class="menu-screen home-screen">
       <div class="home-bg"><div class="hb-fog"></div><div class="hb-hall"></div><div class="hb-door"></div><div class="hb-vignette"></div></div>
       <div class="home-wrap">
@@ -247,7 +252,8 @@ export class Menu {
         </div>
         <p class="home-blurb">One abandoned building. One room that is yours. Rival survivors are already fortifying theirs. Build, craft, sneak and raid through the dark — <b>the last one breathing wins</b>.</p>
         <div class="home-actions">
-          <button class="btn btn-primary btn-lg" data-nav="setup">DEPLOY · START MATCH</button>
+          ${saved ? `<button class="btn btn-primary btn-lg" data-act="continue">▶ CONTINUE RUN</button>${savedLine}` : ''}
+          <button class="btn ${saved ? 'btn-secondary' : 'btn-primary'} btn-lg" data-nav="setup">${saved ? 'NEW RUN · DEPLOY' : 'DEPLOY · START MATCH'}</button>
           <div class="home-grid-btns">
             <button class="btn btn-secondary" data-nav="character">🧍 SURVIVOR</button>
             <button class="btn btn-secondary" data-nav="skills">✥ SKILL TREE <span class="badge">${pts}</span></button>
@@ -263,7 +269,7 @@ export class Menu {
           <div><small>BEST SURVIVAL</small><b>${st.bestTime ? fmtTime(st.bestTime) : '—'}</b></div>
           <div><small>FURNITURE BUILT</small><b>${st.furnitureBuilt}</b></div>
         </div>
-        <div class="home-foot"><span>DESKTOP: mouse + WASD · TOUCH: twin-stick buttons</span><span>Skill points carry over between matches. Your room resets every match.</span></div>
+        <div class="home-foot"><span>DESKTOP: mouse + WASD · TOUCH: twin-stick buttons</span><span>Runs save automatically. Use SAVE &amp; EXIT to back out, then CONTINUE RUN to resume.</span></div>
       </div>
     </div>`;
   }
@@ -508,9 +514,9 @@ export class Menu {
         </section>
 
         <section class="g-card">
-          <h3 class="sec-title">SKILL TREE — EIGHT BRANCHES <small>each forks into two paths and a capstone</small></h3>
+          <h3 class="sec-title">SKILL TREE — TWELVE BRANCHES <small>core branches fork into mini branches that open ascendant branches</small></h3>
           <div class="g-branches">${branchList}</div>
-          <p class="hint-p">You start with 2 skill points. Earn more by eliminating rivals, building, upgrading, crafting, raiding and surviving phases. Unlock prerequisites in order; capstones need either end of the branch. Builds are saved in your profile.</p>
+          <p class="hint-p">You start with 2 skill points. Earn more by eliminating rivals, building, upgrading, crafting, raiding and surviving phases. Each of the eight core branches splits into A and B specialisations. Each specialisation ends in a mini branch node. Unlock a mini branch to open one of four ascendant branches on the outer ring: Revenant (Survival + Stealth), Warlord (Combat + Engineering), Phantom (Armory + Tactical) and Marauder (Raider + Guardian). Capstones need either specialisation of their branch. Builds are saved in your profile.</p>
         </section>
       </div>
     </div>`;

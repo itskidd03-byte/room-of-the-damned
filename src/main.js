@@ -4,6 +4,7 @@ import { Game } from './game/game.js';
 import { HUD } from './ui/hud.js';
 import { Menu } from './ui/menu.js';
 import { loadProfile, saveProfile } from './systems/profile.js';
+import { loadRun, clearRun } from './systems/runSave.js';
 import { sound } from './systems/audio.js';
 import { clamp } from './systems/util.js';
 import { preloadModels, modelsReady, modelProgress, modelStats, isModelsReady, makeModel, getTemplate } from './engine/models.js';
@@ -85,8 +86,9 @@ function applyOrientation(pref, gesture) {
 const app = {
   profile, renderer, game, hud: null, menu: null, isTouch: false, lastOpts: null,
   perf: { bootMs: 0, matchMs: 0 },
-  startMatch(opts = {}) {
+  startMatch(opts = {}, resume = null) {
     sound.init(); sound.resume?.();
+    if (!resume) clearRun();
     const legacy = { recruit: 'easy', survivor: 'normal', nightmare: 'veteran' };
     const diffIn = opts.difficulty || profile.settings.difficulty || 'normal';
     const o = {
@@ -119,7 +121,7 @@ const app = {
       hideModelLoading();
       menu.hide();
       const tMatch = performance.now();
-      game.startMatch({ ...o });
+      game.startMatch({ ...o }, resume);
       app.perf.matchMs = Math.round(performance.now() - tMatch);
       hud.onMatchStart();
       lastHint = null;
@@ -132,6 +134,11 @@ const app = {
   restartMatch() {
     const o = this.lastOpts || { mapId: profile.settings.lastMap, difficulty: profile.settings.difficulty, npcCount: profile.settings.npcCount, speed: profile.settings.speed, bloodHunt: profile.settings.bloodHunt };
     this.startMatch(o);
+  },
+  continueRun() {
+    const snap = loadRun();
+    if (!snap) { menu.show('home'); return; }
+    this.startMatch(snap.opts || {}, snap);
   },
   quitToMenu(screen = 'home') {
     this._modelToken = (this._modelToken || 0) + 1; hideModelLoading();
@@ -324,8 +331,9 @@ function releaseHeld() {
 }
 window.addEventListener('blur', () => { releaseHeld(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { releaseHeld(); if (game.state === 'playing' && !hud.isModalOpen() && !menu.isActive()) hud.openModal('pause'); }
+  if (document.hidden) { releaseHeld(); try { game.saveRunNow?.(); } catch (e) { /* ignore */ } if (game.state === 'playing' && !hud.isModalOpen() && !menu.isActive()) hud.openModal('pause'); }
 });
+window.addEventListener('pagehide', () => { try { game.saveRunNow?.(); } catch (e) { /* ignore */ } });
 window.addEventListener('pointerdown', () => { sound.init(); if (sound.ready && sound.ctx && sound.ctx.state === 'suspended') sound.ctx.resume(); });
 
 window.addEventListener('resize', () => {

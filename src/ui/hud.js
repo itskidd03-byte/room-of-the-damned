@@ -256,7 +256,7 @@ export class HUD {
     switch (action) {
       case 'close-modal': this.closeModal(); break;
       case 'resume': this.closeModal(); break;
-      case 'pause-quit': this.forceCloseModal(); app.quitToMenu('home'); break;
+      case 'pause-quit': g.saveRunNow?.(); this.forceCloseModal(); app.quitToMenu('home'); break;
       case 'room-tab': if (this.modalData) { this.modalData.tab = d.tab; this.modalData.moveItem = null; this.refreshModal(); } break;
       case 'slot-select': {
         if (!this.modalData || !g.playerRoom) break;
@@ -342,6 +342,7 @@ export class HUD {
 
   // ============================================================ MODALS
   openModal(name, data = {}) {
+    if (name === 'pause' && this.game.state === 'playing') { try { this.game.saveRunNow?.(); } catch (e) { /* ignore */ } }
     if (this.game.placement) this.game.cancelPlacement(true);
     this.game.input.clear();
     if (document.pointerLockElement) { try { document.exitPointerLock(); } catch (e) { /* ignore */ } }
@@ -442,7 +443,7 @@ export class HUD {
           </div>
           <h3 class="sec-title">ROOM BUFFS</h3>
           ${buffs ? `<ul class="buff-list">${buffs.map(b => `<li>${escapeHtml(b)}</li>`).join('')}</ul>` : '<p class="hint-p">No room buffs yet. Build and upgrade furniture inside your room.</p>'}
-          <p class="hint-p">Progress and skill points save automatically. Leaving ends this match.</p>
+          <p class="hint-p">Your run saves automatically. SAVE &amp; EXIT keeps this match so you can pick up where you left off from the home screen.</p>
           <div class="btn-row"><button class="btn btn-primary" data-action="resume">RESUME</button><button class="btn btn-ghost" data-action="pause-quit">SAVE & EXIT TO MENU</button></div>
         </div>
       </div>`, { backdropClose: true });
